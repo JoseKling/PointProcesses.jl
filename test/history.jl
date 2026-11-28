@@ -47,6 +47,21 @@
 
     @test has_events(h, 1.5, 2.0)
 
+    # `d = 1` is accepted for a univariate history and stored as `nothing`
+    h_d1 = History([0.2], 0.0, 2.0, ["a"])
+    push!(h_d1, 1.8, "b", 1)
+    @test event_dims(h_d1) == [nothing, nothing]
+    @test event_times(h_d1, 1) == [0.2, 1.8]
+
+    # Repeated time in a univariate history is rejected
+    @test_throws DomainError push!(h, 1.7, "x")
+
+    # A failed `push!` must leave the history unchanged
+    h_nomarks = History(0.0, 10.0, Nothing)
+    # (the conversion error type depends on the Julia version)
+    @test_throws Exception push!(h_nomarks, 1.0, 2.5)
+    @test length(h_nomarks.times) == length(h_nomarks.marks) == length(h_nomarks.dims) == 0
+
     h2 = History(; times=[2.3], marks=["e"], tmin=2.0, tmax=2.5)
 
     @test string(h2) ==
@@ -57,6 +72,12 @@
     @test nb_events(h_cat) == 5
     @test duration(h_cat) == 2.5
     @test length(split_into_chunks(h_cat, 0.3)) == 9
+
+    # When the last chunk limit is ≈ tmax but below it, no event may be dropped
+    h_edge = History([0.5, 1.0], 0.0, 1.0 + 1e-12)
+    chunks_edge = split_into_chunks(h_edge, 0.25)
+    @test sum(nb_events, chunks_edge) == 2
+    @test max_time(last(chunks_edge)) == max_time(h_edge)
     @test_throws DomainError cat(h, h)
 
     h_exp = time_change(h_cat, exp)
@@ -149,6 +170,28 @@ end
     push!(h_multi, 0.85, "e", 1)
     @test nb_events(h_multi, 1) == 3
     @test event_marks(h_multi, 1) == ["a", "b", "e"]
+
+    # push! must keep the whole history sorted, not just each dimension
+    h_order = History([[5.0], [9.0]], 0.0, 10.0)
+    @test_throws DomainError push!(h_order, 6.0, nothing, 1)
+    @test event_times(h_order) == [5.0, 9.0]
+    @test nb_events(h_order, 0.0, 7.0) == 1
+    # Equal times are allowed across dimensions but not within one
+    push!(h_order, 9.0, nothing, 1)
+    @test event_times(h_order, 1) == [5.0, 9.0]
+    @test_throws DomainError push!(h_order, 9.0, nothing, 1)
+    @test_throws DomainError push!(h_order, 9.0, nothing, 2)
+
+    # push! into a dimension that has no events yet
+    h_inc = History(0.0, 10.0, Nothing, 2)
+    push!(h_inc, 1.0, nothing, 1)
+    push!(h_inc, 2.0, nothing, 2)
+    @test event_times(h_inc, 1) == [1.0]
+    @test event_times(h_inc, 2) == [2.0]
+
+    # Marks must line up with times in every dimension
+    @test_throws DimensionMismatch History([[0.1, 0.2], [0.3]], 0.0, 1.0, [[:a], [:b, :c]])
+    @test_throws DimensionMismatch History([[0.1], [0.3]], 0.0, 1.0, [[:a]])
 
     # Test append! with dimensions
     @test_throws AssertionError append!(h_multi, [0.8, 0.9], ["f", "g"], [2, 1])

@@ -29,9 +29,19 @@ function fit_map(
     kwargs...,
 )
     (; α, β) = prior
-    posterior_nb_events = [sum(==(d), ss.dims) for d in 1:length(α)] .+ α
-    posterior_duration = ss.duration + β
-    λ = convert(Vector{Float64}, posterior_nb_events ./ posterior_duration)
+    # Weighted event count per dimension, consistent with the weighted `ss.duration`.
+    # Events of a univariate history have `dims == nothing` and belong to dimension 1.
+    nb_events_per_dim = [
+        sum(
+            w for (dim, w) in zip(ss.dims, ss.weights) if something(dim, 1) == d;
+            init=zero(eltype(ss.weights)),
+        ) for d in eachindex(α)
+    ]
+    # The posterior of each rate is Gamma(nb_events + α, rate = duration + β), whose mode
+    # is (nb_events + α - 1) / (duration + β) when nb_events + α >= 1, and 0 otherwise.
+    posterior_shape = nb_events_per_dim .+ α
+    posterior_rate = ss.duration + β
+    λ = convert(Vector{Float64}, max.(posterior_shape .- 1, 0) ./ posterior_rate)
     return PoissonProcess(λ; check_args=false)
 end
 

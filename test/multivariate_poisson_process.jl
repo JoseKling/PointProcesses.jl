@@ -16,7 +16,7 @@ end
     h = History([[0.1, 0.7], [0.3], [0.5]], 0, 1, [[0.0, 0.0], [0.0], [0.0]])
 
     @test contains(string(pp1), "MultivariatePoissonProcess")
-    @test DensityKind(pp) == HasDensity()
+    @test DensityKind(pp1) == HasDensity()
 
     @test ndims(pp1) == 3
     @test ndims(pp2) == 3
@@ -40,9 +40,16 @@ end
     h1 = simulate(rng, pp2, 0.0, 1000.0)
 
     f1(λ) = logdensityof(PoissonProcess(λ), h1)
-    gf = ForwardDiff.gradient(f1, 10 * ones(10))
+    gf = ForwardDiff.gradient(f1, 10 * ones(3))
 
     @test all(gf .< 0)
+
+    # The process and the history must have the same number of dimensions
+    h_2d = History([[0.5], [0.6]], 0.0, 1.0)
+    @test_throws DimensionMismatch logdensityof(pp2, h_2d)
+    @test_throws DimensionMismatch logdensityof(pp2, History([0.5], 0.0, 1.0))
+    @test_throws DimensionMismatch time_change(h_2d, pp2)
+    @test_throws DimensionMismatch fit(fill(PoissonProcess{Float64,NoMarks}, 3), h_2d)
 end
 
 @testset "Simulation" begin
@@ -115,4 +122,21 @@ end
 
     @test l isa Real
     @test isfinite(l)
+
+    # The prior is a Gamma(α[d], rate β) density on each rate λ[d]
+    pp_ab = PoissonProcess([1.0, 2.0, 0.5])
+    @test logdensityof(prior, pp_ab) ≈
+        sum(logpdf(Gamma(α[d], inv(β)), [1.0, 2.0, 0.5][d]) for d in 1:3)
+
+    # MAP = posterior mode = (n_d + α_d - 1) / (T + β), clamped at 0
+    h_small = History([[1.0, 2.0, 3.0], [4.0], Float64[]], 0.0, 5.0)
+    prior_small = MultivariatePoissonProcessPrior([3.0, 0.5, 0.5], 0.5)
+    pp_map = fit_map(MultivariatePoissonProcess, prior_small, h_small)
+    @test [p.λ for p in pp_map.processes] ≈ [5.0, 0.5, 0.0] ./ 5.5
+
+    # A univariate history counts as dimension 1
+    h_uni = History([1.0, 2.0, 3.0], 0.0, 5.0)
+    prior_uni = MultivariatePoissonProcessPrior([2.0], 1.0)
+    pp_map_uni = fit_map(MultivariatePoissonProcess, prior_uni, h_uni)
+    @test pp_map_uni.processes[1].λ ≈ (3 + 2 - 1) / (5 + 1)
 end

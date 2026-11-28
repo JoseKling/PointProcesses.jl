@@ -41,6 +41,7 @@ function integrated_ground_intensity(
 end
 
 function DensityInterface.logdensityof(pp::IndependentMultivariateProcess, h::History)
+    check_ndims(h, pp)
     return sum(
         logdensityof(
             pp.processes[d], History(event_times(h, d), h.tmin, h.tmax, event_marks(h, d))
@@ -49,6 +50,7 @@ function DensityInterface.logdensityof(pp::IndependentMultivariateProcess, h::Hi
 end
 
 function time_change(h::History{R,M}, pp::IndependentMultivariateProcess) where {R<:Real,M}
+    check_ndims(h, pp)
     histories = [time_change(History(h, d), pp.processes[d]) for d in 1:ndims(pp)]
     tmax = maximum(histories[d].tmax for d in 1:ndims(pp))
     return History(
@@ -70,6 +72,13 @@ function simulate(rng::AbstractRNG, pp::IndependentMultivariateProcess, tmin, tm
 end
 
 function StatsAPI.fit(proc_types::Vector, h::History{R,M}; kwargs...) where {R<:Real,M}
+    if length(proc_types) != ndims(h)
+        throw(
+            DimensionMismatch(
+                "The history has $(ndims(h)) dimensions but $(length(proc_types)) process types were given.",
+            ),
+        )
+    end
     processes = [
         fit(proc_types[d], History(h, d); kwargs...) for d in eachindex(proc_types)
     ]
