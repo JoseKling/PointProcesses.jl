@@ -20,6 +20,14 @@ function StatsAPI.fit(
     return fit(pptype, ss)
 end
 
+# Bare type: floating-point rate and no marks (marked histories must give the mark type).
+function StatsAPI.fit(
+    ::Type{PoissonProcess}, h::Union{History,AbstractVector{<:History}}; kwargs...
+)
+    pptype = PoissonProcess{default_param_type(h),default_mark_type(h)}
+    return fit(pptype, h; kwargs...)
+end
+
 ## Bayesian fit (only for MultivariatePoissonProcess)
 
 function fit_map(

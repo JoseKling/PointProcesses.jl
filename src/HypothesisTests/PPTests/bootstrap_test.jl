@@ -77,26 +77,23 @@ function BootstrapTest(
     # Initialize vector with test statistics from simulations
     sim_stats = Vector{Float64}(undef, n_sims)
 
-    # Split sim_stats in one chunk per thread
-    chunk_size = max(1, length(sim_stats) ÷ Threads.nthreads())
-    chunks = Iterators.partition(sim_stats, chunk_size)
+    # One seed per simulation, drawn before spawning tasks, so that the results depend
+    # only on `rng` and not on the number of threads or on task scheduling.
+    seeds = rand(rng, UInt, n_sims)
 
-    # Lock for accessing the master rng safely
-    l = ReentrantLock()
+    # Split the simulations in one chunk per thread
+    chunk_size = max(1, cld(n_sims, Threads.nthreads()))
 
-    tasks = map(chunks) do chunk
-        Threads.@spawn begin
-
-            # Local rng seeded deterministically from the master rng 
-            local_rng = lock(() -> Xoshiro(rand(rng, UInt)), l)
-
-            for i in eachindex(chunk)
-                # Simulates a process and uses the process estimated from
-                # the simulation to calculate the test statistic
-                sim = simulate(local_rng, pp_est, h.tmin, h.tmax)
-                sim_est = fit(PP, sim; rng=local_rng)
-                chunk[i] = statistic(S, sim_est, sim)
-            end
+    tasks = map(Iterators.partition(1:n_sims, chunk_size)) do idxs
+        Threads.@spawn for i in idxs
+            local_rng = Xoshiro(seeds[i])
+            # Simulates a process and uses the process estimated from
+            # the simulation to calculate the test statistic
+            sim = simulate(local_rng, pp_est, h.tmin, h.tmax)
+            # A simulation without events cannot be fitted (e.g. its mark distribution),
+            # so its statistic is computed under the process that generated it.
+            sim_est = isempty(sim) ? pp_est : fit(PP, sim; rng=local_rng)
+            sim_stats[i] = statistic(S, sim_est, sim)
         end
     end
     fetch.(tasks)

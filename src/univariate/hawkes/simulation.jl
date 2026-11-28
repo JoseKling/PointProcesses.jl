@@ -1,9 +1,10 @@
-function simulate(rng::AbstractRNG, hp::HawkesProcess, tmin, tmax)
-    sim = simulate_poisson_times(rng, hp.μ, tmin, tmax) # Simulate Poisson process with base rate
-    sim_desc = generate_descendants(rng, sim, tmax, hp.α, hp.ω) # Recursively generates descendants from first events
+function simulate(rng::AbstractRNG, hp::HawkesProcess, tmin::Real, tmax::Real)
+    a, b = float_bounds(tmin, tmax)
+    sim = simulate_poisson_times(rng, hp.μ, a, b) # Simulate Poisson process with base rate
+    sim_desc = generate_descendants(rng, sim, b, hp.α, hp.ω) # Recursively generates descendants from first events
     append!(sim, sim_desc)
     sort!(sim)
-    h = History(eltype(sim)[], tmin, tmax, eltype(hp.mark_dist)[], Nothing[], 1)
+    h = History(eltype(sim)[], a, b, eltype(hp.mark_dist)[], Nothing[], 1)
     for event in sim
         push!(h, event, sample_mark(rng, hp, event, h))
     end
@@ -22,6 +23,7 @@ function generate_descendants(
     rng::AbstractRNG, immigrants::Vector{T}, tmax, α, ω
 ) where {T<:Real}
     descendants = T[]
+    iszero(α) && return descendants # No excitation (and α/ω would be 0/0 if ω = 0)
     next_gen = immigrants
     while !isempty(next_gen)
         # OPTIMIZE: Can this be improved by avoiding allocations of `curr_gen` and `next_gen`? Or does the compiler take care of that?

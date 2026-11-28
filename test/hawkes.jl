@@ -74,3 +74,44 @@ h32_empty = History(Float32[], 0.0f0, 5.0f0)
 @test typeof(integrated_ground_intensity(hp32, h32_empty, 0.0f0, 5.0f0)) === Float32
 # Mixed: Float32 params + Float64 endpoints → Float64
 @test typeof(integrated_ground_intensity(hp32, h32, 0.0, 5.0)) === Float64
+
+@testset "Ogata bound" begin
+    hp_b = HawkesProcess(1.0, 0.5, 1.0)
+    h_b = History([1.0, 2.0], 0.0, 10.0)
+    # The bound at an event time counts that event, and holds until the next event
+    B, L = ground_intensity_bound(hp_b, 2.0, h_b)
+    @test L == Inf
+    @test B ≈ 1.0 + 0.5 * (exp(-1.0) + 1.0)
+    @test all(ground_intensity(hp_b, t, h_b) <= B for t in 2.0:0.01:10.0)
+    # Ogata simulation matches the exact expected count of a Hawkes process started
+    # empty at 0: E[N(0, T)] = μT/(1-ψ) - μψ/(ω(1-ψ)²) (1 - exp(-ω(1-ψ)T))
+    counts = [nb_events(simulate_ogata(Xoshiro(i), hp_b, 0.0, 50.0)) for i in 1:2000]
+    @test mean(counts) ≈ 100 - 2 * (1 - exp(-25)) atol = 2
+    # Hawkes components of an independent multivariate process now have a bound
+    imp_b = IndependentMultivariateProcess([hp_b, hp_b])
+    h_b2 = History([[1.0], [2.0]], 0.0, 10.0)
+    @test ground_intensity_bound(imp_b, 2.0, h_b2, 1) ==
+        ground_intensity_bound(hp_b, 2.0, History([1.0], 0.0, 10.0))
+end
+
+@testset "No excitation (α = 0)" begin
+    # A single event gives α = ω = 0, which must behave as a Poisson process, not NaN
+    h_one = History([3.0], 0.0, 10.0)
+    hp_one = fit(HawkesProcess{Float64,NoMarks}, h_one)
+    @test hp_one.α == 0
+    @test logdensityof(hp_one, h_one) ≈ log(0.1) - 1
+    @test integrated_ground_intensity(hp_one, h_one, 0.0, 10.0) ≈ 1
+    @test time_change(h_one, hp_one).times ≈ [0.3]
+    @test nb_events(simulate(Xoshiro(1), HawkesProcess(1.0, 0.0, 0.0), 0.0, 10.0)) > 0
+    # An empty history gives μ = 0 as well
+    h_none = History(Float64[], 0.0, 10.0)
+    @test logdensityof(fit(HawkesProcess{Float64,NoMarks}, h_none), h_none) == 0
+end
+
+@testset "Bare type fit and bounds" begin
+    h_bare = simulate(Xoshiro(4), HawkesProcess(1.0, 0.5, 1.0), 0.0, 100.0)
+    @test fit(HawkesProcess, h_bare) isa HawkesProcess{Float64,NoMarks}
+    @test_throws ArgumentError fit(HawkesProcess, History([1.0], 0.0, 2.0, [0.5]))
+    @test simulate(Xoshiro(1), HawkesProcess(1.0, 0.5, 1.0), 0, 10) isa History{Float64}
+    @test_throws DomainError simulate(HawkesProcess(1.0, 0.5, 1.0), 10.0, 5.0)
+end

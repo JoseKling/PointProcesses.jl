@@ -50,6 +50,25 @@ function ground_intensity(hp::HawkesProcess, t, h::History)
     return hp.μ + hp.α * activation
 end
 
+#=
+Expected number of events directly triggered by each event, ψ = α/ω. A process with α = 0
+is a Poisson process whatever ω is (including ω = 0), so it has ψ = 0 rather than 0/0.
+=#
+branching_ratio(hp::HawkesProcess) = iszero(hp.α) ? zero(hp.α) : hp.α / hp.ω
+
+#=
+Between events the intensity only decreases, so its value just after `t` (counting an
+event at exactly `t`) bounds it until the next event. Ogata's algorithm recomputes the
+bound after every candidate event, so the bound never needs to expire.
+=#
+function ground_intensity_bound(hp::HawkesProcess{T}, t::R, h::History) where {T,R<:Real}
+    U = promote_type(T, float(R))
+    times = event_times(h)
+    past_times = @view times[1:searchsortedlast(times, t)]
+    activation = sum(ti -> exp(-hp.ω * (t - ti)), past_times; init=zero(U))
+    return (U(hp.μ + hp.α * activation), typemax(U))
+end
+
 function integrated_ground_intensity(hp::HawkesProcess{T}, h::History, a, b) where {T}
     U = promote_type(T, typeof(a), typeof(b))
     times = event_times(h, h.tmin, b)
@@ -59,7 +78,7 @@ function integrated_ground_intensity(hp::HawkesProcess{T}, h::History, a, b) whe
         # inside or outside the interval [tmin, tmax].
         integral += (exp(-hp.ω * max(a - ti, 0)) - exp(-hp.ω * (b - ti)))
     end
-    integral *= hp.α / hp.ω
+    integral *= branching_ratio(hp)
     integral += hp.μ * (b - a) # Integral of base rate
     return integral
 end
@@ -71,7 +90,7 @@ function DensityInterface.logdensityof(hp::HawkesProcess, h::History)
     end
     sum_intensities_t = sum(log.(hp.μ .+ (hp.α .* A))) # Value of intensity at each event
     integral_base = hp.μ * duration(h)
-    integral_kernels = (hp.α / hp.ω) * sum(1 .- exp.(-hp.ω .* (h.tmax .- h.times)))
+    integral_kernels = branching_ratio(hp) * sum(1 .- exp.(-hp.ω .* (h.tmax .- h.times)))
     loglike_marks = sum(
         log(densityof(hp.mark_dist, t, h, m)) for (t, m) in zip(h.times, h.marks); init=0.0
     )
@@ -93,10 +112,11 @@ function time_change(h::History{R,M}, hp::HawkesProcess) where {R<:Real,M}
 
     # Integral of the intensity corresponding to activation functions
     #    Λ(tₙ) - μtₙ  = (α/ω) ((n-1) - A[n])
+    ψ = branching_ratio(hp)
     for i in eachindex(times)
-        times[i] = (hp.α / hp.ω) * ((i - 1) - times[i]) # Add contribution of activation functions
+        times[i] = ψ * ((i - 1) - times[i]) # Add contribution of activation functions
     end
-    tmax = (hp.α / hp.ω) * (n - tmax) # Add contribution of activation functions
+    tmax = ψ * (n - tmax) # Add contribution of activation functions
 
     # Add integral of base intensity
     times .+= T.(hp.μ .* (h.times .- h.tmin))
