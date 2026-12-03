@@ -74,16 +74,23 @@ exprel(x) = abs(x) < 1e-5 ? 1 + x / 2 + x^2 / 6 : expm1(x) / x
 
 #=
 Analytical integral for exponential intensity:
-∫ a*exp(b*t) dt over [lb, ub] = a * exp(b*lb) * (exp(b*(ub-lb)) - 1) / b.
+∫ a*exp(b*t) dt over [lb, ub] = a * exp(b*lb) * (exp(b*(ub-lb)) - 1) / b
+                              = a * exp(b*ub) * (1 - exp(-b*(ub-lb))) / b.
 Written with `exprel` so that it stays accurate when `b*(ub-lb)` is small, even if
-`b*lb` is not (e.g. a tiny `b` with times given as Unix timestamps).
+`b*lb` is not (e.g. a tiny `b` with times given as Unix timestamps). The exponential is
+factored out at the endpoint where it is largest, so the argument of `exprel` is never
+positive: otherwise `exp` could underflow to 0 while `exprel` overflows, giving 0 * Inf.
 =#
 function integrated_intensity(
     f::ExponentialIntensity{R}, lb::T, ub::T, config::IntegrationConfig
 ) where {R,T}
     U = promote_type(R, T)
     Δ = ub - lb
-    return U(f.a * exp(f.b * lb) * Δ * exprel(f.b * Δ))
+    if f.b * Δ >= 0
+        return U(f.a * exp(f.b * ub) * Δ * exprel(-f.b * Δ))
+    else
+        return U(f.a * exp(f.b * lb) * Δ * exprel(f.b * Δ))
+    end
 end
 
 #=

@@ -428,6 +428,19 @@ end
         )
         @test ForwardDiff.derivative(Λ, 0.0) ≈ 2.0
     end
+
+    @testset "Intensity spanning many orders of magnitude" begin
+        # exp(b*lb) underflows to 0 while expm1(b*Δ)/(b*Δ) would overflow: no 0 * Inf
+        Λ(a, b, lb, ub) = PointProcesses.integrated_intensity(
+            ExponentialIntensity(a, b), lb, ub, IntegrationConfig()
+        )
+        @test Λ(1.0, 1.0, -800.0, 0.0) ≈ 1.0
+        @test Λ(1.0, -1.0, 0.0, 800.0) ≈ 1.0
+        # Both forms agree with the closed form, in both directions
+        for (b, lb, ub) in [(0.3, -2.0, 5.0), (-0.3, -2.0, 5.0), (0.3, 5.0, -2.0)]
+            @test Λ(2.0, b, lb, ub) ≈ 2.0 * (exp(b * ub) - exp(b * lb)) / b
+        end
+    end
 end
 
 @testset "SinusoidalIntensity" begin
