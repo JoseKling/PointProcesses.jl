@@ -48,7 +48,8 @@ procedure does not account for parameter estimation error. For more details on t
 - `pp::Union{AbstractPointProcess, Type{<:AbstractPointProcess}}`: the null hypothesis model family
 - `h::History`: the observed event history
 - `n_sims::Int=1000`: number of simulations to perform for the test
-- `rng::AbstractRNG=default_rng()`: Random number generator
+- `rng::AbstractRNG=default_rng()`: Random number generator. If `pp` is a type, it is also
+  passed to `fit(pp, h; rng)`, so custom `fit` methods must accept an `rng` keyword.
 
 # Returns
 - `MonteCarloTest`: test result object containing the observed statistic, simulated statistics, and test metadata
@@ -99,12 +100,18 @@ function MonteCarloTest(
 end
 
 function MonteCarloTest(
-    S::Type{<:Statistic}, PP::Type{<:AbstractPointProcess}, h::History; kwargs...
+    S::Type{<:Statistic},
+    PP::Type{<:AbstractPointProcess},
+    h::History;
+    rng::AbstractRNG=default_rng(),
+    kwargs...,
 )
     if isempty(h.times)
         throw(ArgumentError("Test is not valid for empty event history."))
     end
 
-    pp_est = fit(PP, h)
-    return MonteCarloTest(S, pp_est, h; kwargs...)
+    # `rng` also drives the fit (e.g. the random initialization of the Hawkes EM), so that
+    # a seeded test is reproducible. As in `BootstrapTest`, `fit(PP, h)` must accept it.
+    pp_est = fit(PP, h; rng=rng)
+    return MonteCarloTest(S, pp_est, h; rng=rng, kwargs...)
 end

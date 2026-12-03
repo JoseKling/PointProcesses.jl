@@ -115,3 +115,14 @@ end
     @test simulate(Xoshiro(1), HawkesProcess(1.0, 0.5, 1.0), 0, 10) isa History{Float64}
     @test_throws DomainError simulate(HawkesProcess(1.0, 0.5, 1.0), 10.0, 5.0)
 end
+
+@testset "Time change with μ = 0" begin
+    # A process fitted to an empty history has μ = 0, so the rescaled window is [0, 0)
+    h_none = History(Float64[], 0.0, 10.0)
+    @test duration(time_change(h_none, HawkesProcess(0.0, 0.0, 0.0))) == 0
+    # e.g. one empty dimension of a multivariate history
+    h_2d = History([[0.1, 0.4, 0.7, 1.5, 2.2], Float64[]], 0.0, 3.0)
+    imp_2d = fit([HawkesProcess, HawkesProcess], h_2d)
+    @test nb_events(time_change(h_2d, imp_2d)) == 5
+    @test 0 <= statistic(KSDistance{Uniform}, imp_2d, h_2d) <= 1
+end

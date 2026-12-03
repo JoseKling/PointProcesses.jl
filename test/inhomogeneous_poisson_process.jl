@@ -1630,6 +1630,25 @@ end
     poly_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([2.0, 0.3]))
     h_poly = simulate(Xoshiro(7), poly_ipp, 0.0, 10.0)
     @test fit(typeof(poly_ipp), h_poly, [1.0, 0.0]) isa typeof(poly_ipp)
+    # The link is part of the type, so fitting with the type keeps it
+    log_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([0.5, 0.1]; link=:log))
+    @test typeof(log_ipp.intensity_function) == PolynomialIntensity{Float64,:log}
+    h_log = simulate(Xoshiro(1), log_ipp, 0.0, 10.0)
+    fitted_log = fit(typeof(log_ipp), h_log, [0.0, 0.0])
+    @test fitted_log isa typeof(log_ipp)
+    @test fitted_log.intensity_function.link == :log
+    @test fitted_log.intensity_function.coefficients ≈
+        fit(PolynomialIntensity{Float64}, h_log, [0.0, 0.0]; link=:log).coefficients
+    # A type without a link still defaults to the identity link
+    @test fit(PolynomialIntensity{Float64}, h_poly, [1.0, 0.0]).link == :identity
+end
+
+@testset "Time change with zero intensity" begin
+    # A zero rate gives the empty rescaled window [0, 0) instead of throwing
+    zero_ipp = InhomogeneousPoissonProcess(PiecewiseConstantIntensity([0.0, 1.0], [0.0]))
+    h_zero = time_change(History([0.5], 0.0, 1.0), zero_ipp)
+    @test duration(h_zero) == 0
+    @test event_times(h_zero) == [0.0]
 end
 
 @testset "Integer simulation bounds" begin

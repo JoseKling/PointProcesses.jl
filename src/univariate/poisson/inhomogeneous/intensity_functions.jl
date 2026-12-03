@@ -12,7 +12,10 @@ Polynomial intensity function with optional link function.
 # Fields
 
 - `coefficients::Vector{R}`: polynomial coefficients [a₀, a₁, ..., aₙ].
-- `link::L`: link function applied to the polynomial (`:identity` or `:log`).
+- `link::Symbol`: link function applied to the polynomial (`:identity` or `:log`).
+
+The link is also the type parameter `L`, e.g. `PolynomialIntensity{Float64,:log}`, so that
+fitting with the type of an existing intensity keeps its link.
 
 # Constructor
 
@@ -38,7 +41,7 @@ PolynomialIntensity([1.0, 2.0, 0.5])
 """
 struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
     coefficients::Vector{R}
-    link::L
+    link::Symbol
 
     function PolynomialIntensity(
         coefficients::Vector{R}; link::Symbol=:identity
@@ -46,7 +49,7 @@ struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
         if link ∉ (:identity, :log)
             throw(ArgumentError("link must be :identity or :log, got :$link"))
         end
-        return new{R,Symbol}(coefficients, link)
+        return new{R,link}(coefficients, link)
     end
 end
 
@@ -291,15 +294,26 @@ end
 
 # PolynomialIntensity
 """
-    from_params(::Type{<:PolynomialIntensity}, params; link=:identity)
+    from_params(::Type{<:PolynomialIntensity}, params; link)
 
-Construct PolynomialIntensity from parameters.
+Construct PolynomialIntensity from parameters. The link defaults to the one in the type
+(e.g. `:log` for `PolynomialIntensity{Float64,:log}`), or to `:identity` when the type
+does not give one (e.g. `PolynomialIntensity{Float64}`).
 """
 function from_params(
-    ::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=:identity
+    F::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=polynomial_link(F)
 )
     # Keep params as-is to support ForwardDiff.Dual types
     return PolynomialIntensity(collect(params); link=link)
+end
+
+#=
+Link stored in a polynomial intensity type, `:identity` if the type leaves it unspecified.
+A subtype check rather than dispatch on `L`, because `Type{<:PolynomialIntensity}` wins
+method specificity over `Type{<:PolynomialIntensity{R,L}} where {R,L}`.
+=#
+function polynomial_link(F::Type{<:PolynomialIntensity})
+    return F <: PolynomialIntensity{<:Real,:log} ? :log : :identity
 end
 
 # ExponentialIntensity

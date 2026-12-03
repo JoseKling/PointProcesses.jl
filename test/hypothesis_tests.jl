@@ -140,6 +140,18 @@ end
     mc_a = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
     mc_b = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
     @test mc_a.sim_stats == mc_b.sim_stats
+    # With a process type, `rng` also drives the fit (the Hawkes EM starts at random), so
+    # the result does not depend on the global RNG
+    h_hp = simulate(Xoshiro(3), HawkesProcess(1.0, 1.0, 2.0), 0.0, 50.0)
+    mc_c = MonteCarloTest(
+        KSDistance{Exponential}, HawkesProcess, h_hp; n_sims=20, rng=Xoshiro(1)
+    )
+    Random.seed!(999)
+    mc_d = MonteCarloTest(
+        KSDistance{Exponential}, HawkesProcess, h_hp; n_sims=20, rng=Xoshiro(1)
+    )
+    @test mc_c.stat == mc_d.stat
+    @test mc_c.sim_stats == mc_d.sim_stats
 end
 
 @testset "Bare process types" begin

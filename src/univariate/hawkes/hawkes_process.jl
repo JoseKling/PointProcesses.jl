@@ -100,7 +100,13 @@ end
 function time_change(h::History{R,M}, hp::HawkesProcess) where {R<:Real,M}
     T = float(R)
     n = nb_events(h)
-    n == 0 && return History(T[], zero(T), T(hp.μ * duration(h)), event_marks(h))
+    # With μ = 0 (e.g. a process fitted to an empty dimension) the rescaled window is the
+    # empty interval [0, 0), which must not throw.
+    if n == 0
+        return History(
+            T[], zero(T), T(hp.μ * duration(h)), event_marks(h); check_args=false
+        )
+    end
     times = zeros(T, n)
 
     # In this step, `times` is the vector A in Ozaki (1979)
