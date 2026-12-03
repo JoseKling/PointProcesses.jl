@@ -78,6 +78,19 @@
     chunks_edge = split_into_chunks(h_edge, 0.25)
     @test sum(nb_events, chunks_edge) == 2
     @test max_time(last(chunks_edge)) == max_time(h_edge)
+
+    # Unix-timestamp times: the tolerance must not scale with the size of the times
+    h_unix = History([1.7e9 + 5.0], 1.7e9, 1.7e9 + 10.0)
+    chunks_unix = split_into_chunks(h_unix, 20.0)
+    @test length(chunks_unix) == 1
+    @test sum(nb_events, chunks_unix) == 1
+    chunks_unix_3 = split_into_chunks(History([1.7e9 + 95.0], 1.7e9, 1.7e9 + 100.0), 30.0)
+    @test length(chunks_unix_3) == 4
+    @test duration(last(chunks_unix_3)) == 10
+    @test sum(nb_events, chunks_unix_3) == 1
+    # A tmax one rounding error above the last limit does not add a tiny chunk
+    h_ulp = History([1.7e9 + 5.0], 1.7e9, nextfloat(1.7e9 + 10.0))
+    @test length(split_into_chunks(h_ulp, 5.0)) == 2
     @test_throws DomainError cat(h, h)
 
     h_exp = time_change(h_cat, exp)

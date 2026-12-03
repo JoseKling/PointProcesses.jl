@@ -588,8 +588,12 @@ function split_into_chunks(h::History{T,M,D}, chunk_duration) where {T,M,D}
     chunks = History{T,M,D}[]
     limits = collect(min_time(h):chunk_duration:max_time(h))
     # The last chunk must end exactly at `max_time(h)`, otherwise the events between
-    # `limits[end]` and `max_time(h)` would be dropped.
-    if limits[end] ≈ max_time(h)
+    # `limits[end]` and `max_time(h)` would be dropped. A last limit within rounding error of
+    # `max_time(h)` is moved there instead of adding a tiny extra chunk. The tolerance is
+    # relative to the chunk length (and to the precision of the times), not to the size of
+    # the times, which would be far too large for e.g. Unix timestamps.
+    tol = max(sqrt(eps(float(T))) * chunk_duration, 8 * eps(float(max_time(h))))
+    if length(limits) > 1 && max_time(h) - limits[end] <= tol
         limits[end] = max_time(h)
     else
         push!(limits, max_time(h))

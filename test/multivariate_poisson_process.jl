@@ -139,4 +139,26 @@ end
     prior_uni = MultivariatePoissonProcessPrior([2.0], 1.0)
     pp_map_uni = fit_map(MultivariatePoissonProcess, prior_uni, h_uni)
     @test pp_map_uni.processes[1].λ ≈ (3 + 2 - 1) / (5 + 1)
+
+    # Keyword arguments (e.g. an `rng` passed by generic code) do not break the call
+    @test [
+        p.λ for p in
+        fit_map(MultivariatePoissonProcess, prior_small, h_small; rng=Xoshiro(1)).processes
+    ] ≈ [5.0, 0.5, 0.0] ./ 5.5
+    # Several histories, with and without weights
+    @test [
+        p.λ for p in
+        fit_map(
+            MultivariatePoissonProcess, prior_small, [h_small, h_small], [1.0, 1.0]
+        ).processes
+    ] ≈ [8.0, 1.5, 0.0] ./ 10.5
+
+    # The histories must have as many dimensions as the prior
+    prior_2d = MultivariatePoissonProcessPrior([1.0, 1.0], 1.0)
+    @test_throws DimensionMismatch fit_map(MultivariatePoissonProcess, prior_2d, h_small)
+    @test_throws DimensionMismatch fit_map(MultivariatePoissonProcess, prior_2d, [h_small])
+    @test_throws DimensionMismatch fit_map(MultivariatePoissonProcess, prior_2d, h_uni)
+    # Sufficient statistics do not know the dimensions, but an event in dimension 3 is caught
+    ss_3d = suffstats(MultivariatePoissonProcess, History([[0.1], [0.2], [0.3]], 0.0, 1.0))
+    @test_throws DimensionMismatch fit_map(MultivariatePoissonProcess, prior_2d, ss_3d)
 end

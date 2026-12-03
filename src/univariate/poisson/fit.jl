@@ -29,6 +29,13 @@ function fit_map(
     kwargs...,
 )
     (; α, β) = prior
+    if any(dim -> !(1 <= something(dim, 1) <= length(α)), ss.dims)
+        throw(
+            DimensionMismatch(
+                "The events have dimensions outside 1:$(length(α)), the dimensions of the prior.",
+            ),
+        )
+    end
     # Weighted event count per dimension, consistent with the weighted `ss.duration`.
     # Events of a univariate history have `dims == nothing` and belong to dimension 1.
     nb_events_per_dim = [
@@ -45,12 +52,44 @@ function fit_map(
     return PoissonProcess(λ; check_args=false)
 end
 
+"""
+    fit_map(::Type{<:MultivariatePoissonProcess}, prior::MultivariatePoissonProcessPrior, h)
+    fit_map(::Type{<:MultivariatePoissonProcess}, prior::MultivariatePoissonProcessPrior, histories[, weights])
+
+Maximum a posteriori estimate of a multivariate Poisson process under a Gamma `prior`.
+
+The rate of dimension `d` is the mode of its Gamma posterior, `(n_d + α[d] - 1) / (T + β)`,
+where `n_d` is the number of events in dimension `d` and `T` is the total duration (both
+weighted by `weights`). The histories must have `length(prior.α)` dimensions.
+
+A dimension without events gets a positive rate only if `α[d] > 1`. With `α[d] <= 1`, the
+posterior mode, and therefore the estimated rate, is 0.
+"""
 function fit_map(
     pptype::Type{<:MultivariatePoissonProcess},
     prior::MultivariatePoissonProcessPrior,
     args...;
     kwargs...,
 )
-    ss = suffstats(pptype, args..., kwargs...)
-    return fit_map(pptype, prior, ss)
+    check_prior_ndims(prior, first(args))
+    ss = suffstats(pptype, args...)
+    return fit_map(pptype, prior, ss; kwargs...)
+end
+
+function check_prior_ndims(prior::MultivariatePoissonProcessPrior, h::History)
+    if ndims(h) != length(prior.α)
+        throw(
+            DimensionMismatch(
+                "The history has $(ndims(h)) dimensions but the prior has $(length(prior.α)).",
+            ),
+        )
+    end
+    return nothing
+end
+
+function check_prior_ndims(
+    prior::MultivariatePoissonProcessPrior, hs::AbstractVector{<:History}
+)
+    foreach(h -> check_prior_ndims(prior, h), hs)
+    return nothing
 end
