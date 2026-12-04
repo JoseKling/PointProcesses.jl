@@ -13,7 +13,7 @@ using Distributions:
 using Distributions: Categorical, Exponential, Poisson, Uniform, Dirac, Gamma
 using Distributions: fit, suffstats, probs
 using Integrals: Integrals, IntegralProblem, solve, QuadGKJL
-using LinearAlgebra: dot
+using LinearAlgebra: dot, diagm
 using Optim: Optim, optimize, LBFGS
 using Random: rand
 using Random: AbstractRNG, default_rng, Xoshiro
@@ -58,6 +58,7 @@ export simulate_ogata, simulate
 export PoissonProcess
 export MultivariatePoissonProcess, MultivariatePoissonProcessPrior
 export InhomogeneousPoissonProcess
+export MultivariateHawkesProcess
 export HawkesProcess
 export IndependentMultivariateProcess
 
@@ -117,6 +118,13 @@ include("multivariate/independent_multivariate.jl")
 include("multivariate/multivariate_poisson_process.jl")
 include("univariate/poisson/suffstats.jl")
 include("univariate/poisson/fit.jl")
+
+### Multivariate Hawkes processes
+include("multivariate/hawkes/multivariate_hawkes.jl")
+include("multivariate/hawkes/intensity.jl")
+include("multivariate/hawkes/time_change.jl")
+include("multivariate/hawkes/simulation.jl")
+include("multivariate/hawkes/fit.jl")
 
 ## Hypothesis tests
 include("HypothesisTests/point_process_tests.jl")

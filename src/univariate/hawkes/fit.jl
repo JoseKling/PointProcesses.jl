@@ -4,9 +4,8 @@
 Expectation-Maximization algorithm from [Lewis2011](@cite).
 The relevant calculations are in page 4, equations 6-13.
 
-Let (t₁ < ... < tₙ) be the event times over the interval [0, T). We use the immigrant-descendant representation,
-where immigrants arrive at a constant base rate μ and each each arrival may generate descendants following the
-activation function α exp(-ω(t - tᵢ)).
+Let (t₁ < ... < tₙ) be the event times over the interval [0, T). We use the immigrant-descendant representation, where immigrants arrive at a constant base rate μ and each each arrival may
+generate descendants following the activation function α exp(-ω(t - tᵢ)).
 
 The algorithm consists in the following steps:
 1. Start with some initial guess for the parameters μ, ψ, and ω. ψ = α ω is the branching factor.
