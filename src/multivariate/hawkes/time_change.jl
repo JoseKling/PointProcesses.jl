@@ -42,5 +42,13 @@ function time_change(h::History{R}, pp::MultivariateHawkesProcess) where {R<:Rea
     A .*= exp.(-ω .* (T(h.tmax) - t_prev))
     vec_tmax = μ .* (T(h.tmax) - T(h.tmin)) .+ inv.(ω) .* (sum_α .- A)
     vec_marks = [collect(event_marks(h, d)) for d in 1:M]
-    return History(vec_times, zero(T), maximum(vec_tmax), vec_marks)
+    # Flatten with explicit dimensions: the vec-of-vec History constructor would set
+    # dims = nothing when M == 1, losing the dimension structure
+    flat_times = reduce(vcat, vec_times)
+    flat_marks = reduce(vcat, vec_marks)
+    flat_dims = reduce(vcat, [fill(d, length(vec_times[d])) for d in 1:M])
+    perm = sortperm(flat_times)
+    return History(
+        flat_times[perm], zero(T), maximum(vec_tmax), flat_marks[perm], flat_dims[perm], M
+    )
 end

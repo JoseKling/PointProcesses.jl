@@ -167,7 +167,6 @@ This is equivalent to `HawkesProcess(μ, diagm(α), ω, mark_dist)`.
 # Returns
 - A `MultivariateHawkesProcess` instance with diagonal excitation matrix.
 """
-# For M independent marginal processes
 function HawkesProcess(
     μ::Vector{<:Real},
     α::Vector{<:Real},
@@ -210,7 +209,7 @@ Performs the following checks:
 - `α` is an M×M matrix
 - All `ω` values are strictly positive (required for exponential decay)
 - All `μ` and `α` values are non-negative
-- Warns if any `αᵢⱼ / ωⱼ >= 1` (may cause instability in simulations)
+- Warns if any `αᵢⱼ / ωᵢ >= 1` (may cause instability in simulations)
 
 # Arguments
 - `μ::Vector{<:Real}`: Baseline intensity vector of length M.
@@ -241,9 +240,9 @@ function check_args_Hawkes(
     if (length(μ) != length(ω))
         throw(DimensionMismatch("α and ω must have the same length"))
     end
-    if any(α ./ ω' .>= 1)
-        @warn """HawkesProcess: There are parameters αᵢⱼ and ωⱼ with
-        αᵢⱼ / ωⱼ >= 1. This may cause problems, especially in simulations."""
+    if any(α ./ ω .>= 1)
+        @warn """HawkesProcess: There are parameters αᵢⱼ and ωᵢ with
+        αᵢⱼ / ωᵢ >= 1. This may cause problems, especially in simulations."""
     end
     if any(ω .<= zero(ω))
         throw(

@@ -5,7 +5,7 @@ EM algorithm for estimating parameters of a multivariate Hawkes process.
 
 This extends the EM algorithm from [Lewis2011](@cite) for multivariate processes.
 For each dimension m, the algorithm treats events as immigrants (rate μₘ) or descendants
-of events in dimension l. We optimize over ψₘₗ = αₘₗ / ωₗ (branching ratio) rather than α directly,
+of events in dimension l. We optimize over ψₘₗ = αₘₗ / ωₘ (branching ratio) rather than α directly,
 following the univariate implementation.
 
 The mark distribution of each dimension is fitted from the events in that dimension
@@ -35,179 +35,144 @@ function StatsAPI.fit(
     mark_dist_type::Union{Type,AbstractVector{<:Type}}=NoMarks,
 ) where {T<:Real}
     # Number of dimensions
-    M = ndims(h)
-    
-    # Each dimension's mark distribution is fitted from the events in that dimension,
-    # mirroring the univariate `mark_dist = fit(MD, h)`. A single type is shared by all
-    # dimensions, or one type per dimension can be passed as a vector.
+    D = ndims(h)
+
+    # Each dimension's mark distribution is fitted from the events in that dimension
     if mark_dist_type isa AbstractVector
-        length(mark_dist_type) == M ||
-            throw(DimensionMismatch("`mark_dist_type` must have one entry per dimension ($(M))."))
+        length(mark_dist_type) == D || throw(
+            DimensionMismatch("`mark_dist_type` must have one entry per dimension ($D)."),
+        )
         mark_dist = [fit(MD, History(h, d)) for (d, MD) in enumerate(mark_dist_type)]
     else
-        mark_dist = [fit(mark_dist_type, History(h, d)) for d in 1:M]
+        mark_dist = [fit(mark_dist_type, History(h, d)) for d in 1:D]
     end
-    
+
     # If no events, return zero process
-    if nb_events(h) == 0
-        return MultivariateHawkesProcess(
-            zeros(T, M), zeros(T, M, M), zeros(T, M), mark_dist
-        )
-    end
-    
-    # Total duration and number of events
-    tmax = T(duration(h))
-    N_total = nb_events(h)
-    
-    # Normalize time: scale so average inter-event time is ~1
-    # This improves numerical stability (following univariate implementation)
-    norm_factor = N_total / tmax
-    norm_times = T.(h.times .* norm_factor)
-    
-    # Count events per dimension
-    N_m = [count(==(m), h.dims) for m in 1:M]
-    
-    # Preallocate for Ozaki recursion
     n = nb_events(h)
-    # A[m,l][i] = activation at event i for dimension m from dimension l
-    A = [zeros(T, n) for _ in 1:M, _ in 1:M]
-    # S[m,l][i] = time-weighted activation at event i for dimension m from dimension l
-    S = [zeros(T, n) for _ in 1:M, _ in 1:M]
-    lambda_ts = zeros(T, n)  # Intensity at each event time for its dimension
-    
-    # Initial parameter guesses (avoid extremes)
-    # We optimize over (μ, ψ, ω) where ψ[m,l] = α[m,l] / ω[l]
-    μ = T(0.1) .+ T(0.8) .* rand(rng, T, M)
-    ψ = T(0.1) .* rand(rng, T, M, M)  # Branching ratio
-    ω = T(0.5) .+ T(1.5) .* rand(rng, T, M)
-    
+    n == 0 && return MultivariateHawkesProcess(
+        zeros(T, D), zeros(T, D, D), zeros(T, D), mark_dist
+    )
+
+    tmax = T(duration(h))
+
+    # Normalize time: scale so average inter-event time is ~1. For numerical stability.
+    # The normalized observation interval then has length n, as in the univariate case.
+    norm_factor = n / tmax
+
+    N_d = [count(==(d), h.dims) for d in 1:D]
+
+    # Running Ozaki recursion state. Only the values for the current event are needed:
+    # A_cur[m, l] = activation at the current event for dimension m from dimension l
+    # S_cur[m, l] = time-weighted activation at the current event for m from l
+    A_cur = zeros(T, D, D)
+    S_cur = zeros(T, D, D)
+
+    # M-step accumulators
+    # total_Desc_per_pair[m, l] = Σ_{i: d_i = m} A[m, l][i] / λ_m(t_i)
+    #   = expected number of descendants in dimension m with parents in dimension l
+    # total_div[m] = Σ_{i: d_i = m} S[m, l][i] / λ_m(t_i), summed over parents l
+    #   = expected ∑ (t_i - t_j) D_{i,j} over all descendants in dimension m
+    total_Desc_per_pair = zeros(T, D, D)
+    total_div = zeros(T, D)
+
+    # Initial guesses. Normalized
+    μ = T(0.1) .+ T(0.8) .* rand(rng, T, D)
+    ψ = T(0.1) .* rand(rng, T, D, D)  # Branching ratio
+    ω = T(0.5) .+ T(1.5) .* rand(rng, T, D)
+
     step = step_tol + one(T)
     n_iters = 0
-    
+
     while (step >= step_tol) && (n_iters < max_iter)
-        # === E-step: Compute A, S, and λ using Ozaki recursion ===
-        fill!(lambda_ts, zero(T))
-        
-        for m in 1:M, l in 1:M
-            fill!(A[m, l], zero(T))
-            fill!(S[m, l], zero(T))
-        end
-        
+        fill!(A_cur, zero(T))
+        fill!(S_cur, zero(T))
+        fill!(total_Desc_per_pair, zero(T))
+        fill!(total_div, zero(T))
+
+        # === E-step: single pass over events, fusing the Ozaki recursion with the
+        # M-step accumulation. λ_i is only known once the whole row m = m_i has been
+        # updated, so the contributions of event i are accumulated in a second,
+        # cheap pass over l after the recursion update. ===
         for i in 1:n
             m_i = h.dims[i]
-            lambda_ts[i] = μ[m_i]  # Baseline
-            
-            if i == 1
-                # First event: only baseline, no activation
-                for m in 1:M, l in 1:M
-                    A[m, l][1] = zero(T)
-                    S[m, l][1] = zero(T)
-                end
-            else
-                Δ = norm_times[i] - norm_times[i - 1]
+            λ = μ[m_i]  # Constant baseline
+
+            if i > 1
+                Δ = T((h.times[i] - h.times[i - 1]) * norm_factor)
                 m_prev = h.dims[i - 1]
-                
-                for m in 1:M, l in 1:M
-                    e = exp(-ω[l] * Δ)
-                    # Activation from dimension l to dimension m at event i
-                    # If previous event was in dimension l, it contributes ψ[m,l] * ω[l]
-                    prev_contrib = (m_prev == l) ? ψ[m, l] * ω[l] : zero(T)
-                    A[m, l][i] = e * (prev_contrib + A[m, l][i - 1])
-                    S[m, l][i] = e * (S[m, l][i - 1] + Δ * (prev_contrib + A[m, l][i - 1]))
-                    
-                    # Add to intensity if we're computing for the current dimension
-                    if m == m_i
-                        lambda_ts[i] += A[m, l][i]
+
+                for m in 1:D
+                    # Decay depends only on the target dimension m, so compute once per m
+                    e = exp(-ω[m] * Δ)
+                    for l in 1:D
+                        # Activation from dimension l to dimension m at event i
+                        # If previous event was in dimension l, it contributes ψ[m,l] * ω[m]
+                        a_old = A_cur[m, l]
+                        prev_contrib = (m_prev == l) ? ψ[m, l] * ω[m] : zero(T)
+                        A_cur[m, l] = e * (prev_contrib + a_old)
+                        S_cur[m, l] = e * (S_cur[m, l] + Δ * (prev_contrib + a_old))
                     end
+                end
+                # All excitation received by dimension m_i decays at rate ω[m_i],
+                # so the intensity of event i is the baseline plus the row m_i
+                λ += sum(@view A_cur[m_i, :])
+            end
+
+            # Event i contributes A[m_i, l][i] / λ_i and S[m_i, l][i] / λ_i to the
+            # M-step aggregates; A_cur and S_cur now hold exactly those values
+            if λ > eps(T)
+                invλ = inv(λ)
+                total_div[m_i] += sum(@view S_cur[m_i, :]) * invλ
+                for l in 1:D
+                    total_Desc_per_pair[m_i, l] += A_cur[m_i, l] * invλ
                 end
             end
         end
-        
+
         # === M-step: Update parameters ===
         new_μ = copy(μ)
         new_ψ = copy(ψ)
         new_ω = copy(ω)
-        
-        # Accumulators for M-step
-        total_D = zeros(T, M)  # Total descendants per dimension
-        total_D_per_pair = zeros(T, M, M)  # D[m,l] = Σ_i Σ_{j<i} D_{i,j}^{m,l}
-        total_div = zeros(T, M)  # Time-weighted descendants per dimension
-        
-        # Compute D aggregates
-        # D_{i,j}^{m,l} = [ψ[m,l] * ω[l] * exp(-ω[l] * (t_i - t_j))] / λ_m(t_i)
-        # Using Ozaki: A[m,l][i] = Σ_{j<i, d_j=l} ψ[m,l] * ω[l] * exp(-ω[l] * (t_i - t_j))
-        # So Σ_{j<i, d_j=l} D_{i,j}^{m,l} = A[m,l][i] / λ_m(t_i)
-        # For ω[l], we need total_D[l] = Σ_{i,m} Σ_{j<i, d_j=l} D_{i,j}^{m,l}
-        # and total_div[l] = Σ_{i,m} Σ_{j<i, d_j=l} (t_i - t_j) * D_{i,j}^{m,l}
-        for i in 1:n
-            m_i = h.dims[i]
-            for l in 1:M
-                if lambda_ts[i] > eps(T)
-                    total_D_per_pair[m_i, l] += A[m_i, l][i] / lambda_ts[i]
-                    # For ω[l], accumulate across all target dimensions
-                    # Each event i in dimension m_i contributes A[m_i,l][i] / λ_m_i(t_i)
-                    # to the total descendants from dimension l
-                end
+
+        for m in 1:D
+            # μ[m] = (N_m - descendants in m) / T, in normalized time where T = n.
+            # Descendants in dimension m have parents in any dimension l.
+            # ω[m] = total descendants in m / their time-weighted sum.
+            # Both quantities sum total_Desc_per_pair[m, l] over the parents l.
+            descendants_in_m = sum(@view total_Desc_per_pair[m, :])
+            new_μ[m] = max(eps(T), (N_d[m] - descendants_in_m) / (tmax * norm_factor))
+            if total_div[m] > eps(T)
+                new_ω[m] = max(eps(T), descendants_in_m / total_div[m])
             end
         end
-        
-        # Recompute total_D and total_div for each source dimension l
-        # total_D[l] = Σ_m Σ_i A[m,l][i] / λ_m(t_i) where i ranges over events in dimension m
-        # total_div[l] = Σ_m Σ_i S[m,l][i] / λ_m(t_i) where i ranges over events in dimension m
-        fill!(total_D, zero(T))
-        fill!(total_div, zero(T))
-        for l in 1:M
-            for m in 1:M
-                for i in 1:n
-                    if h.dims[i] == m && lambda_ts[i] > eps(T)
-                        total_D[l] += A[m, l][i] / lambda_ts[i]
-                        total_div[l] += S[m, l][i] / lambda_ts[i]
-                    end
-                end
+
+        for m in 1:D, l in 1:D
+            # ψ[m,l] = expected offspring in m per event in l
+            if N_d[l] > 0
+                new_ψ[m, l] = max(eps(T), total_Desc_per_pair[m, l] / N_d[l])
             end
         end
-        
-        # Update parameters
-        for m in 1:M
-            # μ[m] = (N_m - total_D[m]) / T in normalized time
-            new_μ[m] = max(eps(T), (N_m[m] - total_D[m]) / (tmax * norm_factor))
-        end
-        
-        for m in 1:M, l in 1:M
-            # ψ[m,l] = total_D_per_pair[m,l] / N_m[l]
-            if N_m[l] > 0
-                new_ψ[m, l] = max(eps(T), total_D_per_pair[m, l] / N_m[l])
-            end
-        end
-        
-        for l in 1:M
-            # ω[l] = total_D[l] / total_div[l]
-            if total_div[l] > eps(T)
-                new_ω[l] = max(eps(T), total_D[l] / total_div[l])
-            end
-        end
-        
+
         # Check convergence
         step = max(
-            maximum(abs.(μ - new_μ)),
-            maximum(abs.(ψ - new_ψ)),
-            maximum(abs.(ω - new_ω))
+            maximum(abs.(μ - new_μ)), maximum(abs.(ψ - new_ψ)), maximum(abs.(ω - new_ω))
         )
-        
+
         μ, ψ, ω = new_μ, new_ψ, new_ω
         n_iters += 1
     end
-    
-    n_iters >= max_iter && @warn "Maximum iterations reached without convergence in fit(MultivariateHawkesProcess)."
-    
+
+    n_iters >= max_iter &&
+        @warn "Maximum iterations reached without convergence in fit(MultivariateHawkesProcess)."
+
     # Unnormalize parameters back to original time scale
     # Following the univariate implementation:
     # μ_orig = μ_norm * (N_total / tmax)
     # α_orig = ψ_norm * ω_norm * (N_total / tmax)
     # ω_orig = ω_norm * (N_total / tmax)
     μ_orig = μ .* norm_factor
-    α_orig = [ψ[m, l] * ω[l] * norm_factor for m in 1:M, l in 1:M]
+    α_orig = [ψ[m, l] * ω[m] * norm_factor for m in 1:D, l in 1:D]
     ω_orig = ω .* norm_factor
-    
+
     return MultivariateHawkesProcess(μ_orig, α_orig, ω_orig, mark_dist)
 end
