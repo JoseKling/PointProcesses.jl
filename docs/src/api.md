@@ -133,7 +133,7 @@ IntegrationConfig
 ```@docs
 HawkesProcess
 MultivariateHawkesProcess
-check_args_Hawkes
+PointProcesses.check_args_Hawkes
 Base.show
 ```
 
