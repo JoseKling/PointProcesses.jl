@@ -403,6 +403,44 @@ end
         integral = integrated_ground_intensity(pp, h_empty, 0.0, 10.0)
         @test integral ≈ expected rtol = 1e-3
     end
+
+    @testset "Tiny rate of change at large times" begin
+        # With Unix-timestamp-scale times, exp(b*t) is far from 1 even for tiny b
+        a, b = 1.0, 5e-11
+        lb, ub = 1.7e9, 1.7e9 + 100
+        pp_tiny = InhomogeneousPoissonProcess(ExponentialIntensity(a, b))
+        h_tiny = History(Float64[], lb, ub)
+        expected = Float64(a * exp(big(b) * lb) * expm1(big(b) * (ub - lb)) / big(b))
+        @test integrated_ground_intensity(pp_tiny, h_tiny, lb, ub) ≈ expected rtol = 1e-10
+        B, L = ground_intensity_bound(pp_tiny, lb, h_tiny)
+        @test B >= ExponentialIntensity(a, b)(lb + L)
+        @test B >= ExponentialIntensity(a, b)(lb)
+    end
+
+    @testset "Constant case and differentiability at b = 0" begin
+        pp_const = InhomogeneousPoissonProcess(ExponentialIntensity(2.0, 0.0))
+        @test integrated_ground_intensity(
+            pp_const, History(Float64[], 0.0, 10.0), 0.0, 10.0
+        ) ≈ 20.0
+        # d/db ∫₀² exp(b t) dt at b = 0 is ∫₀² t dt = 2
+        Λ(b) = PointProcesses.integrated_intensity(
+            ExponentialIntensity(one(b), b), 0.0, 2.0, IntegrationConfig()
+        )
+        @test ForwardDiff.derivative(Λ, 0.0) ≈ 2.0
+    end
+
+    @testset "Intensity spanning many orders of magnitude" begin
+        # exp(b*lb) underflows to 0 while expm1(b*Δ)/(b*Δ) would overflow: no 0 * Inf
+        Λ(a, b, lb, ub) = PointProcesses.integrated_intensity(
+            ExponentialIntensity(a, b), lb, ub, IntegrationConfig()
+        )
+        @test Λ(1.0, 1.0, -800.0, 0.0) ≈ 1.0
+        @test Λ(1.0, -1.0, 0.0, 800.0) ≈ 1.0
+        # Both forms agree with the closed form, in both directions
+        for (b, lb, ub) in [(0.3, -2.0, 5.0), (-0.3, -2.0, 5.0), (0.3, 5.0, -2.0)]
+            @test Λ(2.0, b, lb, ub) ≈ 2.0 * (exp(b * ub) - exp(b * lb)) / b
+        end
+    end
 end
 
 @testset "SinusoidalIntensity" begin
@@ -487,6 +525,37 @@ end
         # ∫₀³ = 1*(1-0) + 3*(2-1) + 2*(3-2) = 1 + 3 + 2 = 6
         integral = integrated_ground_intensity(pp, h_empty, 0.0, 3.0)
         @test integral ≈ 6.0 rtol = 1e-3
+    end
+
+    @testset "Zero intensity outside the breakpoints" begin
+        pp_short = InhomogeneousPoissonProcess(
+            PiecewiseConstantIntensity([0.0, 1.0, 2.0], [1.0, 2.0])
+        )
+        h_long = History(Float64[], -1.0, 3.0)
+        @test integrated_ground_intensity(pp_short, h_long, -1.0, 3.0) ≈ 3.0
+        @test integrated_ground_intensity(pp_short, h_long, 0.0, 3.0) ≈ 3.0
+        @test integrated_ground_intensity(pp_short, h_long, -1.0, 0.5) ≈ 0.5
+        @test integrated_ground_intensity(pp_short, h_long, 0.5, 1.5) ≈ 1.5
+        @test integrated_ground_intensity(pp_short, h_long, 2.5, 3.0) == 0.0
+        @test integrated_ground_intensity(pp_short, h_long, -1.0, -0.5) == 0.0
+        @test logdensityof(pp_short, History(Float64[], 0.0, 3.0)) ≈ -3.0
+    end
+
+    @testset "Simulation outside the breakpoints" begin
+        # Intensity 2 on [5, 10), zero before: expect ~10 events, all in [5, 10)
+        pp_late = InhomogeneousPoissonProcess(
+            PiecewiseConstantIntensity([5.0, 10.0], [2.0])
+        )
+        hs = [simulate(rng, pp_late, 0.0, 10.0) for _ in 1:400]
+        @test mean(nb_events, hs) ≈ 10 atol = 1
+        @test all(t >= 5.0 for h in hs for t in event_times(h))
+        # Intensity zero after the last breakpoint
+        pp_early = InhomogeneousPoissonProcess(
+            PiecewiseConstantIntensity([0.0, 2.0], [3.0])
+        )
+        hs = [simulate(rng, pp_early, 0.0, 5.0) for _ in 1:400]
+        @test mean(nb_events, hs) ≈ 6 atol = 1
+        @test all(t < 2.0 for h in hs for t in event_times(h))
     end
 
     @testset "Constructor validation" begin

@@ -50,11 +50,8 @@ end
 function DensityInterface.logdensityof(
     prior::MultivariatePoissonProcessPrior, pp::MultivariatePoissonProcess
 )
-    λ = sum(pp.processes[d].λ for d in 1:ndims(pp))
-    l = sum(
-        logdensityof(
-            Gamma(prior.α[d], inv(prior.β); check_args=false), pp.processes[d].λ / λ
-        ) for d in 1:ndims(pp)
+    return sum(
+        logdensityof(Gamma(prior.α[d], inv(prior.β); check_args=false), pp.processes[d].λ)
+        for d in 1:ndims(pp)
     )
-    return l
 end

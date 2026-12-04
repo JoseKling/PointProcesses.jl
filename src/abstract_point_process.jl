@@ -113,8 +113,8 @@ Not implemented by default.
 StatsAPI.fit
 
 """
-    fit_map(::Type{PP}, h, prior)
-    fit_map(::Type{PP}, histories, prior)
+    fit_map(::Type{PP}, prior, h)
+    fit_map(::Type{PP}, prior, histories)
 
 Fit a point process of type `PP` to one or several histories using maximum a posteriori with a `prior`.
 

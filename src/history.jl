@@ -142,6 +142,16 @@ function History(
     marks::AbstractVector{<:AbstractVector};
     check_args=true,
 ) where {R1<:Real,R2<:Real,R3<:Real}
+    if check_args && (
+        length(marks) != length(times) ||
+        any(i -> length(marks[i]) != length(times[i]), eachindex(times, marks))
+    )
+        throw(
+            DimensionMismatch(
+                "`times` and `marks` must have one vector per dimension, with matching lengths in every dimension.",
+            ),
+        )
+    end
     vec_times = vcat(times...)
     vec_marks = vcat(marks...)
     perm = sortperm(vec_times)
@@ -429,18 +439,36 @@ Compute the difference `h.tmax - h.tmin`.
 duration(h::History) = max_time(h) - min_time(h)
 
 """
-    push!(h, t, m)
+    push!(h, t, m=nothing, d=nothing; check_args=true)
 
-Add event `(t, m)` inside the interval `[h.tmin, h.tmax)` at the end of history `h`.
+Add event `(t, m)` in dimension `d` inside the interval `[h.tmin, h.tmax)` at the end of
+history `h`. For a univariate history, `d` can be omitted (or set to `1`).
 
-With `check_args=true` (the default), the method checks if the event `t` satisfies
-`h.tmin <= t < h.tmax`, if it occurs after the last existing event time for that
-dimention, and (if `h` is multivariate) if the dimension lie in `d ∈ 1:h.N`.
+With `check_args=true` (the default), the method checks that `h.tmin <= t < h.tmax`, that
+`t` is not earlier than the last event of `h` in any dimension, that no other event of
+dimension `d` occurs at time `t`, and (if `h` is multivariate) that `d ∈ 1:h.N`.
 Pass `check_args=false` to skip these checks in trusted inner loops.
+
+If a check fails, or if `t`, `m` or `d` cannot be converted to the element types of `h`,
+an error is thrown and `h` is left unchanged.
 """
 function Base.push!(h::History, t::Real, m=nothing, d=nothing; check_args=true)
+    if check_args && !((d === nothing && h.N == 1) || (d isa Integer && 1 <= d <= h.N))
+        throw(
+            DomainError(
+                d,
+                "Event dimension must be between 1 and h.N for a multivariate history, or omitted for a univariate history.",
+            ),
+        )
+    end
+    # Convert everything before mutating `h`, so that a failed conversion cannot leave
+    # `times`, `marks` and `dims` with different lengths. Univariate histories store
+    # `nothing` as the dimension of every event.
+    tc = convert(eltype(h.times), t)
+    mc = convert(eltype(h.marks), m)
+    dc = convert(eltype(h.dims), h.N == 1 ? nothing : d)
     if check_args
-        if !(h.tmin <= t < h.tmax)
+        if !(h.tmin <= tc < h.tmax)
             throw(
                 DomainError(
                     (t, h.tmin, h.tmax),
@@ -448,26 +476,33 @@ function Base.push!(h::History, t::Real, m=nothing, d=nothing; check_args=true)
                 ),
             )
         end
-        if !((d === nothing && h.N == 1) || (d isa Integer && 1 <= d <= h.N))
-            throw(
-                DomainError(
-                    d,
-                    "Event dimension must be between 1 and h.N for a multivariate history, or omitted for a univariate history.",
-                ),
-            )
-        end
-        if !(isempty(h) || event_times(h, d)[end] < t)
-            throw(
-                DomainError(
-                    (t, event_times(h, d)[end]),
-                    "Event time must be strictly greater than the previous event time in the same dimension.",
-                ),
-            )
+        if !isempty(h.times)
+            if tc < h.times[end]
+                throw(
+                    DomainError(
+                        (t, h.times[end]),
+                        "Event time must not be earlier than the last event time of the history.",
+                    ),
+                )
+            end
+            # Equal times are allowed only across different dimensions. Since `h.times`
+            # is sorted and `tc >= h.times[end]`, only the trailing events can be at `tc`.
+            i = lastindex(h.times)
+            while i >= firstindex(h.times) && h.times[i] == tc
+                if h.dims[i] == dc
+                    throw(
+                        DomainError(
+                            (t, d), "Repeated event time within a single dimension."
+                        ),
+                    )
+                end
+                i -= 1
+            end
         end
     end
-    push!(h.times, t)
-    push!(h.marks, m)
-    push!(h.dims, d)
+    push!(h.times, tc)
+    push!(h.marks, mc)
+    push!(h.dims, dc)
     return nothing
 end
 
@@ -552,7 +587,15 @@ Split `h` into a vector of consecutive histories with individual duration `chunk
 function split_into_chunks(h::History{T,M,D}, chunk_duration) where {T,M,D}
     chunks = History{T,M,D}[]
     limits = collect(min_time(h):chunk_duration:max_time(h))
-    if !(limits[end] ≈ max_time(h))
+    # The last chunk must end exactly at `max_time(h)`, otherwise the events between
+    # `limits[end]` and `max_time(h)` would be dropped. A last limit within rounding error of
+    # `max_time(h)` is moved there instead of adding a tiny extra chunk. The tolerance is
+    # relative to the chunk length (and to the precision of the times), not to the size of
+    # the times, which would be far too large for e.g. Unix timestamps.
+    tol = max(sqrt(eps(float(T))) * chunk_duration, 8 * eps(float(max_time(h))))
+    if length(limits) > 1 && max_time(h) - limits[end] <= tol
+        limits[end] = max_time(h)
+    else
         push!(limits, max_time(h))
     end
     for (a, b) in zip(limits[1:(end - 1)], limits[2:end])

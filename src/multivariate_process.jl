@@ -66,7 +66,11 @@ function log_intensity(pp::AbstractMultivariateProcess, m, t, h::History)
     return [log_intensity(pp, m, t, h, d) for d in 1:ndims(pp)]
 end
 
-function time_change(h::History{T}, pp::AbstractMultivariateProcess) where {T}
+#=
+Throw a `DimensionMismatch` unless history `h` and process `pp` have the same number of
+dimensions.
+=#
+function check_ndims(h::History, pp::AbstractMultivariateProcess)
     if ndims(h) != ndims(pp)
         throw(
             DimensionMismatch(
@@ -74,6 +78,11 @@ function time_change(h::History{T}, pp::AbstractMultivariateProcess) where {T}
             ),
         )
     end
+    return nothing
+end
+
+function time_change(h::History{T}, pp::AbstractMultivariateProcess) where {T}
+    check_ndims(h, pp)
     tmin = typemax(T)
     tmax = typemin(T)
     transformed_times = [zeros(T, nb_events(h, d)) for d in 1:ndims(pp)]

@@ -66,37 +66,43 @@ end
 
 ## ExponentialIntensity optimizations
 
-# Analytical integral for exponential intensity: ∫ a*exp(b*t) dt = (a/b)*(exp(b*ub) - exp(b*lb))
+#=
+`expm1(x) / x`, accurate near `x = 0`. The series branch avoids `0 / 0` and keeps the
+function smooth for automatic differentiation (the comparison only looks at the value).
+=#
+exprel(x) = abs(x) < 1e-5 ? 1 + x / 2 + x^2 / 6 : expm1(x) / x
+
+#=
+Analytical integral for exponential intensity:
+∫ a*exp(b*t) dt over [lb, ub] = a * exp(b*lb) * (exp(b*(ub-lb)) - 1) / b
+                              = a * exp(b*ub) * (1 - exp(-b*(ub-lb))) / b.
+Written with `exprel` so that it stays accurate when `b*(ub-lb)` is small, even if
+`b*lb` is not (e.g. a tiny `b` with times given as Unix timestamps). The exponential is
+factored out at the endpoint where it is largest, so the argument of `exprel` is never
+positive: otherwise `exp` could underflow to 0 while `exprel` overflows, giving 0 * Inf.
+=#
 function integrated_intensity(
     f::ExponentialIntensity{R}, lb::T, ub::T, config::IntegrationConfig
 ) where {R,T}
     U = promote_type(R, T)
-    if abs(f.b) < 1e-10
-        return U(f.a * (ub - lb))
+    Δ = ub - lb
+    if f.b * Δ >= 0
+        return U(f.a * exp(f.b * ub) * Δ * exprel(-f.b * Δ))
+    else
+        return U(f.a * exp(f.b * lb) * Δ * exprel(f.b * Δ))
     end
-    return U((f.a / f.b) * (exp(f.b * ub) - exp(f.b * lb)))
 end
 
 #=
 Upper bound for exponential intensity.
 
-If b > 0 (increasing), max is at right endpoint.
-If b < 0 (decreasing), max is at left endpoint.
-If b ≈ 0 (constant), use constant bound.
+The intensity is monotonic, so its maximum over [t, t + lookahead] is at the right
+endpoint if b >= 0 and at the left endpoint if b < 0.
 =#
 function intensity_bound(f::ExponentialIntensity{R}, t::T; lookahead::T=one(T)) where {R,T}
     U = promote_type(R, T)
     margin = U(1.05)
-    if f.b > 1e-10
-        # Increasing: max at t + lookahead
-        B = f(t + lookahead) * margin
-    elseif f.b < -1e-10
-        # Decreasing: max at t
-        B = f(t) * margin
-    else
-        # Approximately constant
-        B = U(f.a) * margin
-    end
+    B = (f.b >= 0 ? f(t + lookahead) : f(t)) * margin
     return (U(B), U(lookahead))
 end
 
@@ -140,47 +146,49 @@ end
 
 ## PiecewiseConstantIntensity optimizations
 
+#=
+The intensity is zero outside [breakpoints[1], breakpoints[end]), so the integration
+interval is first clipped to that range.
+=#
 function integrated_intensity(
     f::PiecewiseConstantIntensity{R}, lb::T, ub::T, config::IntegrationConfig
 ) where {R,T}
     U = promote_type(R, T)
-    start_idx = searchsortedlast(f.breakpoints, lb)
-    end_idx = searchsortedlast(f.breakpoints, ub)
-    start_idx = max(1, min(start_idx, length(f.rates)))
-    end_idx = max(1, min(end_idx, length(f.rates)))
-
-    if start_idx == end_idx
-        if start_idx > 0 && start_idx <= length(f.rates)
-            return U(f.rates[start_idx] * (ub - lb))
-        else
-            return zero(U)
-        end
+    if ub < lb
+        return -integrated_intensity(f, ub, lb, config)
+    end
+    bp = f.breakpoints
+    a = max(lb, bp[1])
+    b = min(ub, bp[end])
+    if a >= b
+        return zero(U)
     end
 
-    integral = zero(U)
+    # bp[1] <= a < bp[end], so 1 <= i <= length(f.rates).
+    i = searchsortedlast(bp, a)
+    # b may equal bp[end], in which case searchsortedlast returns length(bp).
+    j = min(searchsortedlast(bp, b), length(f.rates))
 
-    if start_idx > 0 && start_idx <= length(f.rates)
-        integral += f.rates[start_idx] * (f.breakpoints[start_idx + 1] - lb)
+    if i == j
+        return U(f.rates[i] * (b - a))
     end
-
-    for i in (start_idx + 1):(end_idx - 1)
-        if i > 0 && i <= length(f.rates)
-            integral += f.rates[i] * (f.breakpoints[i + 1] - f.breakpoints[i])
-        end
+    integral = f.rates[i] * (bp[i + 1] - a)
+    for k in (i + 1):(j - 1)
+        integral += f.rates[k] * (bp[k + 1] - bp[k])
     end
-
-    if end_idx > 0 && end_idx <= length(f.rates)
-        integral += f.rates[end_idx] * (ub - f.breakpoints[end_idx])
-    end
-
-    return integral
+    integral += f.rates[j] * (b - bp[j])
+    return U(integral)
 end
 
 function intensity_bound(f::PiecewiseConstantIntensity{R}, t::T, h::History) where {R,T}
     U = promote_type(R, T)
     idx = searchsortedlast(f.breakpoints, t)
 
-    if idx == 0 || idx >= length(f.breakpoints)
+    if idx == 0
+        # Before the first breakpoint the intensity is zero until breakpoints[1].
+        return (zero(U), U(f.breakpoints[1] - t))
+    elseif idx >= length(f.breakpoints)
+        # After the last breakpoint the intensity is zero forever.
         return (zero(U), typemax(U))
     end
 
