@@ -132,6 +132,9 @@ IntegrationConfig
 
 ```@docs
 HawkesProcess
+MultivariateHawkesProcess
+check_args_Hawkes
+Base.show
 ```
 
 ## Goodness-of-fit tests
