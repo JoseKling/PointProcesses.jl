@@ -132,7 +132,10 @@ function time_change(h::History, pp::InhomogeneousPoissonProcess)
     cs = cumsum(deltas)
     new_times = cs[1:(end - 1)]
     new_tmax = cs[end]
-    return History(; times=new_times, tmin=zero(T), tmax=new_tmax, marks=h.marks)
+    # Zero intensity can give tied times or the empty window [0, 0)
+    return History(;
+        times=new_times, tmin=zero(T), tmax=new_tmax, marks=h.marks, check_args=false
+    )
 end
 
 ## Simulation

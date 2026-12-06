@@ -12,7 +12,8 @@ Polynomial intensity function with optional link function.
 # Fields
 
 - `coefficients::Vector{R}`: polynomial coefficients [a₀, a₁, ..., aₙ].
-- `link::L`: link function applied to the polynomial (`:identity` or `:log`).
+- `link::Symbol`: link function applied to the polynomial (`:identity` or `:log`). Also the
+  type parameter `L`, e.g. `PolynomialIntensity{Float64,:log}`.
 
 # Constructor
 
@@ -38,7 +39,7 @@ PolynomialIntensity([1.0, 2.0, 0.5])
 """
 struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
     coefficients::Vector{R}
-    link::L
+    link::Symbol
 
     function PolynomialIntensity(
         coefficients::Vector{R}; link::Symbol=:identity
@@ -46,7 +47,7 @@ struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
         if link ∉ (:identity, :log)
             throw(ArgumentError("link must be :identity or :log, got :$link"))
         end
-        return new{R,Symbol}(coefficients, link)
+        return new{R,link}(coefficients, link)
     end
 end
 
@@ -291,15 +292,21 @@ end
 
 # PolynomialIntensity
 """
-    from_params(::Type{PolynomialIntensity{R}}, params; link=:identity)
+    from_params(::Type{<:PolynomialIntensity}, params; link)
 
-Construct PolynomialIntensity from parameters.
+Construct PolynomialIntensity from parameters. The link defaults to the type's `L`
+parameter, or `:identity` if unspecified.
 """
 function from_params(
-    ::Type{PolynomialIntensity{R}}, params::AbstractVector; link::Symbol=:identity
-) where {R}
+    F::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=polynomial_link(F)
+)
     # Keep params as-is to support ForwardDiff.Dual types
     return PolynomialIntensity(collect(params); link=link)
+end
+
+# Subtype check: dispatch on `L` loses specificity to `Type{<:PolynomialIntensity}`
+function polynomial_link(F::Type{<:PolynomialIntensity})
+    return F <: PolynomialIntensity{<:Real,:log} ? :log : :identity
 end
 
 # ExponentialIntensity

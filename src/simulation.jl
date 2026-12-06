@@ -11,18 +11,32 @@ function simulate_poisson_times(rng::AbstractRNG, λ, tmin, tmax)
     return times
 end
 
+# Validate [tmin, tmax) and promote its bounds to a common float type
+function float_bounds(tmin::Real, tmax::Real)
+    if !(tmin < tmax)
+        throw(
+            DomainError(
+                (tmin, tmax), "The simulation interval [tmin, tmax) must have tmin < tmax."
+            ),
+        )
+    end
+    return promote(float(tmin), float(tmax))
+end
+
 """
     simulate_ogata(rng, pp, tmin, tmax)
 
 Simulate a temporal point process `pp` on interval `[tmin, tmax)` using Ogata's algorithm.
 """
 function simulate_ogata(
-    rng::AbstractRNG, pp::AbstractUnivariateProcess, tmin::T, tmax::T
-) where {T<:Real}
+    rng::AbstractRNG, pp::AbstractUnivariateProcess, tmin::Real, tmax::Real
+)
+    a, b = float_bounds(tmin, tmax)
+    T = typeof(a)
     M = eltype(pp.mark_dist)
-    h = History(tmin, tmax, M)
-    t = tmin
-    while t < tmax
+    h = History(a, b, M)
+    t = a
+    while t < b
         B, L = ground_intensity_bound(pp, t + eps(t), h)
         τ = B > 0 ? T(rand(rng, Exponential(inv(B)))) : typemax(inv(B))
         if τ > L
@@ -31,7 +45,7 @@ function simulate_ogata(
             U_max = ground_intensity(pp, t + τ, h) / B
             U = rand(rng, typeof(U_max))
             if U < U_max
-                if t + τ < tmax
+                if t + τ < b
                     m = sample_mark(rng, pp, t + τ, h)
                     push!(h, t + τ, m; check_args=false)
                 end

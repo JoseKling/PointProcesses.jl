@@ -100,3 +100,8 @@ function StatsAPI.fit(
     # parameters in normalized space (') relate to original by μ0=μ'*(n/tmax), ω0=ω'*(n/tmax), α0=(ψ'ω')*(n/tmax)
     return HawkesProcess(μ * (n / tmax), ψ * ω * (n / tmax), ω * (n / tmax), mark_dist)
 end
+
+# Bare type: float parameters, no marks
+function StatsAPI.fit(::Type{HawkesProcess}, h::History; kwargs...)
+    return fit(HawkesProcess{default_param_type(h),default_mark_type(h)}, h; kwargs...)
+end

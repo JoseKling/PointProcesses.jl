@@ -30,6 +30,12 @@ function mark_distribution(pp::IndependentMultivariateProcess, t, h::History, d:
     return mark_distribution(pp.processes[d], t, History(h, d))
 end
 
+function sample_mark(
+    rng::AbstractRNG, pp::IndependentMultivariateProcess, t, h::History, d::Int
+)
+    return sample_mark(rng, pp.processes[d], t, History(h, d))
+end
+
 function ground_intensity_bound(pp::IndependentMultivariateProcess, t, h::History, d::Int)
     return ground_intensity_bound(pp.processes[d], t, History(h, d))
 end

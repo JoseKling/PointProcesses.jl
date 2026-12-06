@@ -55,9 +55,13 @@ function negative_loglikelihood_ipp(
     return Λ - log_sum
 end
 
+function StatsAPI.fit(F::Type{<:ParametricIntensity}, h::History, init_params; kwargs...)
+    return fit(F, [h], init_params; kwargs...)
+end
+
 function StatsAPI.fit(
     F::Type{<:ParametricIntensity},
-    h::History,
+    hs::AbstractVector{<:History},
     init_params;
     optimizer=LBFGS(),
     autodiff=:forward,
@@ -65,12 +69,11 @@ function StatsAPI.fit(
     intensity_kwargs...,
 )
 
-    # Define objective function
+    # Independent histories: negative log-likelihoods add up
     function objective(params)
-        return negative_loglikelihood_ipp(
-            h,
-            from_params(F, params; intensity_kwargs...);
-            integration_config=integration_config,
+        f = from_params(F, params; intensity_kwargs...)
+        return sum(
+            h -> negative_loglikelihood_ipp(h, f; integration_config=integration_config), hs
         )
     end
 
@@ -96,24 +99,35 @@ function StatsAPI.fit(
     return InhomogeneousPoissonProcess(intensity, mark_dist)
 end
 
-## Helper methods for multiple histories
-
 function StatsAPI.fit(
-    pptype::Type{<:InhomogeneousPoissonProcess},
-    histories::AbstractVector{<:History},
-    args...,
-)
-    # Concatenate all histories
-    combined = histories[1]
-    for i in 2:length(histories)
-        combined = History(
-            vcat(event_times(combined), event_times(histories[i])),
-            min(min_time(combined), min_time(histories[i])),
-            max(max_time(combined), max_time(histories[i])),
-            vcat(event_marks(combined), event_marks(histories[i])),
-        )
+    ::Type{<:InhomogeneousPoissonProcess{F,D}},
+    hs::AbstractVector{<:History},
+    init_params;
+    integration_config=IntegrationConfig(),
+    kwargs...,
+) where {F<:ParametricIntensity,D}
+    # Fit mark distribution independently
+    mark_dist = fit(D, mapreduce(event_marks, vcat, hs))
+
+    intensity = fit(F, hs, init_params; integration_config=integration_config, kwargs...)
+    return InhomogeneousPoissonProcess(intensity, mark_dist)
+end
+
+## Piecewise constant intensity (closed-form MLE)
+
+# MLE per bin: event count / observed time, over all histories (0 if never observed)
+function piecewise_constant_rates(
+    ::Type{R}, hs::AbstractVector{<:History}, breakpoints::AbstractVector
+) where {R}
+    n_bins = length(breakpoints) - 1
+    rates = Vector{R}(undef, n_bins)
+    for i in 1:n_bins
+        a, b = breakpoints[i], breakpoints[i + 1]
+        count = sum(h -> nb_events(h, a, b), hs)
+        exposure = sum(h -> max(min(b, max_time(h)) - max(a, min_time(h)), 0), hs)
+        rates[i] = exposure > 0 ? count / exposure : zero(R)
     end
-    return fit(pptype, combined, args...)
+    return rates
 end
 
 function StatsAPI.fit(
@@ -122,43 +136,34 @@ function StatsAPI.fit(
     breakpoints::Vector;
     kwargs...,
 ) where {R,D}
-    # Fit mark distribution independently
     mark_dist = fit(D, h)
-
-    # Count events in each bin
-    n_bins = length(breakpoints) - 1
-    rates = Vector{R}(undef, n_bins)
-    for i in 1:n_bins
-        # Count events in bin [breakpoints[i], breakpoints[i+1])
-        bin_start = breakpoints[i]
-        bin_end = breakpoints[i + 1]
-        bin_width = bin_end - bin_start
-
-        # Count events in this bin
-        count = sum(bin_start .<= h.times .< bin_end)
-
-        # Estimate rate as count / duration
-        rates[i] = count / bin_width
-    end
-
+    rates = piecewise_constant_rates(R, [h], breakpoints)
     intensity = PiecewiseConstantIntensity(breakpoints, rates)
     return InhomogeneousPoissonProcess(intensity, mark_dist)
 end
 
 function StatsAPI.fit(
     ::Type{<:InhomogeneousPoissonProcess{PiecewiseConstantIntensity{R},D}},
-    h::History,
+    hs::AbstractVector{<:History},
+    breakpoints::Vector;
+    kwargs...,
+) where {R,D}
+    mark_dist = fit(D, mapreduce(event_marks, vcat, hs))
+    rates = piecewise_constant_rates(R, hs, breakpoints)
+    intensity = PiecewiseConstantIntensity(breakpoints, rates)
+    return InhomogeneousPoissonProcess(intensity, mark_dist)
+end
+
+function StatsAPI.fit(
+    pptype::Type{<:InhomogeneousPoissonProcess{PiecewiseConstantIntensity{R},D}},
+    h::Union{History,AbstractVector{<:History}},
     n_bins::Int;
     kwargs...,
 ) where {R,D}
-    # Create equal-width bins
-    breakpoints = collect(range(h.tmin, h.tmax; length=n_bins + 1))
-
-    # Delegate to the breakpoints method
-    return fit(
-        InhomogeneousPoissonProcess{PiecewiseConstantIntensity{R},D},
-        h,
-        breakpoints;
-        kwargs...,
-    )
+    # Equal-width bins over all observation windows
+    hs = h isa History ? [h] : h
+    tmin = minimum(min_time, hs)
+    tmax = maximum(max_time, hs)
+    breakpoints = collect(range(tmin, tmax; length=n_bins + 1))
+    return fit(pptype, h, breakpoints; kwargs...)
 end

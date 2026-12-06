@@ -106,3 +106,61 @@ end
         @test pvalue(mc_true) > pvalue(mc_wrong)
     end
 end
+
+@testset "Small samples" begin
+    # Bootstrap replicates with zero or one event must not crash
+    h_two = History([0.3, 0.7], 0.0, 1.0)
+    @test 0 <= pvalue(BootstrapTest(KSDistance{Uniform}, PP, h_two; n_sims=200)) <= 1
+    h_three = History([1.0, 4.0, 4.5], 0.0, 10.0)
+    @test 0 <=
+        pvalue(
+            BootstrapTest(
+                KSDistance{Exponential}, HawkesProcess{Float64,NoMarks}, h_three; n_sims=200
+            ),
+        ) <=
+        1
+    # Empty replicates cannot be fitted with a Normal mark distribution
+    h_marked = History([0.3, 0.7], 0.0, 1.0, [0.1, -0.4])
+    @test 0 <=
+        pvalue(
+            BootstrapTest(
+                KSDistance{Uniform}, PoissonProcess{Float64,Normal}, h_marked; n_sims=200
+            ),
+        ) <=
+        1
+    # The statistic of an empty history does not need a valid time change
+    @test statistic(KSDistance{Uniform}, PoissonProcess(0.0), h_empty) == 1
+end
+
+@testset "Reproducibility" begin
+    # Seeded tests give the same simulations in the same order
+    bt_a = BootstrapTest(KSDistance{Uniform}, PP, h2; n_sims=200, rng=Xoshiro(11))
+    bt_b = BootstrapTest(KSDistance{Uniform}, PP, h2; n_sims=200, rng=Xoshiro(11))
+    @test bt_a.sim_stats == bt_b.sim_stats
+    mc_a = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
+    mc_b = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
+    @test mc_a.sim_stats == mc_b.sim_stats
+    # `rng` also seeds the fit, so the global RNG doesn't matter
+    h_hp = simulate(Xoshiro(3), HawkesProcess(1.0, 1.0, 2.0), 0.0, 50.0)
+    mc_c = MonteCarloTest(
+        KSDistance{Exponential}, HawkesProcess, h_hp; n_sims=20, rng=Xoshiro(1)
+    )
+    Random.seed!(999)
+    mc_d = MonteCarloTest(
+        KSDistance{Exponential}, HawkesProcess, h_hp; n_sims=20, rng=Xoshiro(1)
+    )
+    @test mc_c.stat == mc_d.stat
+    @test mc_c.sim_stats == mc_d.sim_stats
+end
+
+@testset "Bare process types" begin
+    h_hawkes = simulate(Xoshiro(4), HawkesProcess(1.0, 0.5, 1.0), 0.0, 100.0)
+    @test 0 <=
+        pvalue(
+            MonteCarloTest(KSDistance{Exponential}, HawkesProcess, h_hawkes; n_sims=50)
+        ) <=
+        1
+    @test 0 <=
+        pvalue(BootstrapTest(KSDistance{Uniform}, PoissonProcess, h2; n_sims=50)) <=
+        1
+end

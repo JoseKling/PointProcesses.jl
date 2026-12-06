@@ -14,6 +14,7 @@ using Distributions: Categorical, Exponential, Poisson, Uniform, Dirac, Gamma
 using Distributions: fit, suffstats, probs
 using Integrals: Integrals, IntegralProblem, solve, QuadGKJL
 using LinearAlgebra: dot
+using OhMyThreads: tmap
 using Optim: Optim, optimize, LBFGS
 using Random: rand
 using Random: AbstractRNG, default_rng, Xoshiro

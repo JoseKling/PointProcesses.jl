@@ -74,31 +74,14 @@ function BootstrapTest(
     pp_est = fit(PP, h; rng=rng)
     stat = statistic(S, pp_est, h)
 
-    # Initialize vector with test statistics from simulations
-    sim_stats = Vector{Float64}(undef, n_sims)
-
-    # Split sim_stats in one chunk per thread
-    chunk_size = max(1, length(sim_stats) ÷ Threads.nthreads())
-    chunks = Iterators.partition(sim_stats, chunk_size)
-
-    # Lock for accessing the master rng safely
-    l = ReentrantLock()
-
-    tasks = map(chunks) do chunk
-        Threads.@spawn begin
-
-            # Local rng seeded deterministically from the master rng 
-            local_rng = lock(() -> Xoshiro(rand(rng, UInt)), l)
-
-            for i in eachindex(chunk)
-                # Simulates a process and uses the process estimated from
-                # the simulation to calculate the test statistic
-                sim = simulate(local_rng, pp_est, h.tmin, h.tmax)
-                sim_est = fit(PP, sim; rng=local_rng)
-                chunk[i] = statistic(S, sim_est, sim)
-            end
-        end
+    # Per-simulation seeds keep results independent of the thread count
+    seeds = rand(rng, UInt, n_sims)
+    sim_stats = tmap(Float64, seeds) do seed
+        local_rng = Xoshiro(seed)
+        sim = simulate(local_rng, pp_est, h.tmin, h.tmax)
+        # Empty simulations can't be refitted
+        sim_est = isempty(sim) ? pp_est : fit(PP, sim; rng=local_rng)
+        return statistic(S, sim_est, sim)
     end
-    fetch.(tasks)
     return BootstrapTest(n_sims, stat, sim_stats)
 end
