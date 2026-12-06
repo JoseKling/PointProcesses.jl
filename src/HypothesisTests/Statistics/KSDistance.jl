@@ -23,9 +23,7 @@ BootstrapTest(KSDistance{Exponential}, HawkesProcess, history)
 struct KSDistance{D<:UnivariateDistribution} <: Statistic end
 
 function statistic(::Type{KSDistance{D}}, pp::AbstractPointProcess, h::History) where {D}
-    # Without events the distance is 1 (see below). Return before rescaling time, which is
-    # undefined when the compensator is zero, e.g. for a rate fitted on an empty history.
-    nb_events(h) == 0 && return 1.0
+    nb_events(h) == 0 && return 1.0 # Skip the time change, undefined for a zero rate
     X, d = transform(D, pp, h) # X → data computed from event history. d → Distribution to compare X to.
     isempty(X) && return 1.0 # No samples ⇒ ecdf(t) = 0 ⇒ distance = 1
     return ksstats(X, d)[2] # `ksstats` always returns a `Float64`

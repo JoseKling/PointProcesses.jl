@@ -101,7 +101,7 @@ function StatsAPI.fit(
     return HawkesProcess(μ * (n / tmax), ψ * ω * (n / tmax), ω * (n / tmax), mark_dist)
 end
 
-# Bare type: floating-point parameters and no marks (marked histories must give the mark type).
+# Bare type: float parameters, no marks
 function StatsAPI.fit(::Type{HawkesProcess}, h::History; kwargs...)
     return fit(HawkesProcess{default_param_type(h),default_mark_type(h)}, h; kwargs...)
 end

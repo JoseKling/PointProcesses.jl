@@ -69,8 +69,7 @@ function StatsAPI.fit(
     intensity_kwargs...,
 )
 
-    # The histories are independent realizations (e.g. trials), so their negative
-    # log-likelihoods add up. Each one is integrated over its own [tmin, tmax).
+    # Independent histories: negative log-likelihoods add up
     function objective(params)
         f = from_params(F, params; intensity_kwargs...)
         return sum(
@@ -107,7 +106,7 @@ function StatsAPI.fit(
     integration_config=IntegrationConfig(),
     kwargs...,
 ) where {F<:ParametricIntensity,D}
-    # Fit mark distribution independently, on the marks of all histories
+    # Fit mark distribution independently
     mark_dist = fit(D, mapreduce(event_marks, vcat, hs))
 
     intensity = fit(F, hs, init_params; integration_config=integration_config, kwargs...)
@@ -116,11 +115,7 @@ end
 
 ## Piecewise constant intensity (closed-form MLE)
 
-#=
-MLE of the rates of a piecewise constant intensity: in each bin, the number of events
-divided by the total time during which the bin was observed, over all histories. Bins that
-were never observed get a rate of zero.
-=#
+# MLE per bin: event count / observed time, over all histories (0 if never observed)
 function piecewise_constant_rates(
     ::Type{R}, hs::AbstractVector{<:History}, breakpoints::AbstractVector
 ) where {R}
@@ -165,7 +160,7 @@ function StatsAPI.fit(
     n_bins::Int;
     kwargs...,
 ) where {R,D}
-    # Equal-width bins covering the observation windows of all histories
+    # Equal-width bins over all observation windows
     hs = h isa History ? [h] : h
     tmin = minimum(min_time, hs)
     tmax = maximum(max_time, hs)

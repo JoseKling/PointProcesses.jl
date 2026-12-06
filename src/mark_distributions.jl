@@ -63,10 +63,7 @@ StatsAPI.fit(::Type{NoMarks}, h) = NoMarks()
 
 StatsAPI.fit(::Type{NoMarks}, marks, weights) = NoMarks()
 
-#=
-Mark distribution type used when fitting a bare process type, as in `fit(PoissonProcess, h)`.
-Only unmarked histories have an unambiguous default.
-=#
+# Mark type for fitting a bare process type, e.g. `fit(PoissonProcess, h)`
 function default_mark_type(hs::AbstractVector{<:History})
     if all(h -> eltype(event_marks(h)) === Nothing, hs)
         return NoMarks
@@ -81,7 +78,7 @@ end
 
 default_mark_type(h::History) = default_mark_type([h])
 
-# Floating-point type for the parameters when fitting a bare process type.
+# Parameter type for fitting a bare process type
 function default_param_type(hs::AbstractVector{<:History})
     return mapreduce(h -> float(eltype(event_times(h))), promote_type, hs)
 end

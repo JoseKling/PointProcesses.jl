@@ -76,11 +76,8 @@ function MonteCarloTest(
     # Calculate statistic from data
     stat = statistic(S, pp, h)
 
-    # One seed per simulation, drawn before running them in parallel, so that the results
-    # depend only on `rng` and not on the number of threads or on task scheduling.
+    # Per-simulation seeds keep results independent of the thread count
     seeds = rand(rng, UInt, n_sims)
-
-    # Simulate from the process and compute the statistic under the same process
     sim_stats = tmap(typeof(stat), seeds) do seed
         sim = simulate(Xoshiro(seed), pp, h.tmin, h.tmax)
         return statistic(S, pp, sim)
@@ -99,8 +96,6 @@ function MonteCarloTest(
         throw(ArgumentError("Test is not valid for empty event history."))
     end
 
-    # `rng` also drives the fit (e.g. the random initialization of the Hawkes EM), so that
-    # a seeded test is reproducible. As in `BootstrapTest`, `fit(PP, h)` must accept it.
     pp_est = fit(PP, h; rng=rng)
     return MonteCarloTest(S, pp_est, h; rng=rng, kwargs...)
 end

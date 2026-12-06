@@ -12,10 +12,8 @@ Polynomial intensity function with optional link function.
 # Fields
 
 - `coefficients::Vector{R}`: polynomial coefficients [a₀, a₁, ..., aₙ].
-- `link::Symbol`: link function applied to the polynomial (`:identity` or `:log`).
-
-The link is also the type parameter `L`, e.g. `PolynomialIntensity{Float64,:log}`, so that
-fitting with the type of an existing intensity keeps its link.
+- `link::Symbol`: link function applied to the polynomial (`:identity` or `:log`). Also the
+  type parameter `L`, e.g. `PolynomialIntensity{Float64,:log}`.
 
 # Constructor
 
@@ -296,9 +294,8 @@ end
 """
     from_params(::Type{<:PolynomialIntensity}, params; link)
 
-Construct PolynomialIntensity from parameters. The link defaults to the one in the type
-(e.g. `:log` for `PolynomialIntensity{Float64,:log}`), or to `:identity` when the type
-does not give one (e.g. `PolynomialIntensity{Float64}`).
+Construct PolynomialIntensity from parameters. The link defaults to the type's `L`
+parameter, or `:identity` if unspecified.
 """
 function from_params(
     F::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=polynomial_link(F)
@@ -307,11 +304,7 @@ function from_params(
     return PolynomialIntensity(collect(params); link=link)
 end
 
-#=
-Link stored in a polynomial intensity type, `:identity` if the type leaves it unspecified.
-A subtype check rather than dispatch on `L`, because `Type{<:PolynomialIntensity}` wins
-method specificity over `Type{<:PolynomialIntensity{R,L}} where {R,L}`.
-=#
+# Subtype check: dispatch on `L` loses specificity to `Type{<:PolynomialIntensity}`
 function polynomial_link(F::Type{<:PolynomialIntensity})
     return F <: PolynomialIntensity{<:Real,:log} ? :log : :identity
 end

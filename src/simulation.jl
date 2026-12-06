@@ -11,12 +11,7 @@ function simulate_poisson_times(rng::AbstractRNG, λ, tmin, tmax)
     return times
 end
 
-#=
-    float_bounds(tmin, tmax)
-
-Check that `[tmin, tmax)` is a non-empty interval and convert its bounds to a common
-floating-point type, so that simulations accept integer or mixed-type bounds.
-=#
+# Validate [tmin, tmax) and promote its bounds to a common float type
 function float_bounds(tmin::Real, tmax::Real)
     if !(tmin < tmax)
         throw(

@@ -45,8 +45,7 @@ ground_intensity(pp::PoissonProcess, t, h) = pp.λ
 function time_change(h::History, pp::PoissonProcess)
     times = (h.times .- h.tmin) .* pp.λ
     tmax = (h.tmax - h.tmin) * pp.λ
-    # The rescaled history is valid by construction, except that λ = 0 gives the empty
-    # window [0, 0) (e.g. one dimension of a multivariate process), which must not throw.
+    # λ = 0 gives the empty window [0, 0)
     return History(; times=times, tmin=0, tmax=tmax, marks=h.marks, check_args=false)
 end
 

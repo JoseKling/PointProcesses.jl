@@ -1598,8 +1598,7 @@ end
 end
 
 @testset "Repeated trials" begin
-    # Several histories over the same window are independent trials: the fit must
-    # pool their likelihoods, not concatenate their events
+    # Histories are pooled as independent trials, not concatenated
     pc_true = InhomogeneousPoissonProcess(
         PiecewiseConstantIntensity([0.0, 5.0, 10.0], [2.0, 4.0])
     )

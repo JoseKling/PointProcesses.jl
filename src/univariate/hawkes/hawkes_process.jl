@@ -50,17 +50,10 @@ function ground_intensity(hp::HawkesProcess, t, h::History)
     return hp.μ + hp.α * activation
 end
 
-#=
-Expected number of events directly triggered by each event, ψ = α/ω. A process with α = 0
-is a Poisson process whatever ω is (including ω = 0), so it has ψ = 0 rather than 0/0.
-=#
+# ψ = α/ω, taken as 0 when α = 0 (even if ω = 0)
 branching_ratio(hp::HawkesProcess) = iszero(hp.α) ? zero(hp.α) : hp.α / hp.ω
 
-#=
-Between events the intensity only decreases, so its value just after `t` (counting an
-event at exactly `t`) bounds it until the next event. Ogata's algorithm recomputes the
-bound after every candidate event, so the bound never needs to expire.
-=#
+# The intensity decays between events, so its value at `t` bounds it until the next event
 function ground_intensity_bound(hp::HawkesProcess{T}, t::R, h::History) where {T,R<:Real}
     U = promote_type(T, float(R))
     times = event_times(h)
@@ -100,8 +93,7 @@ end
 function time_change(h::History{R,M}, hp::HawkesProcess) where {R<:Real,M}
     T = float(R)
     n = nb_events(h)
-    # With μ = 0 (e.g. a process fitted to an empty dimension) the rescaled window is the
-    # empty interval [0, 0), which must not throw.
+    # μ = 0 gives the empty window [0, 0)
     if n == 0
         return History(
             T[], zero(T), T(hp.μ * duration(h)), event_marks(h); check_args=false

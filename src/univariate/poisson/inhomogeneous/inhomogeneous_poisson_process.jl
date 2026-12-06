@@ -132,9 +132,7 @@ function time_change(h::History, pp::InhomogeneousPoissonProcess)
     cs = cumsum(deltas)
     new_times = cs[1:(end - 1)]
     new_tmax = cs[end]
-    # The rescaled times are sorted by construction (the increments are non-negative). Where
-    # the intensity is zero they can coincide, or the window can be the empty [0, 0), which
-    # must not throw.
+    # Zero intensity can give tied times or the empty window [0, 0)
     return History(;
         times=new_times, tmin=zero(T), tmax=new_tmax, marks=h.marks, check_args=false
     )

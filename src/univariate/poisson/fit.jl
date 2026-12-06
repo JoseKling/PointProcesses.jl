@@ -20,7 +20,7 @@ function StatsAPI.fit(
     return fit(pptype, ss)
 end
 
-# Bare type: floating-point rate and no marks (marked histories must give the mark type).
+# Bare type: float rate, no marks
 function StatsAPI.fit(
     ::Type{PoissonProcess}, h::Union{History,AbstractVector{<:History}}; kwargs...
 )

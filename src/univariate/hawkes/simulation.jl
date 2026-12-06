@@ -23,7 +23,7 @@ function generate_descendants(
     rng::AbstractRNG, immigrants::Vector{T}, tmax, α, ω
 ) where {T<:Real}
     descendants = T[]
-    iszero(α) && return descendants # No excitation (and α/ω would be 0/0 if ω = 0)
+    iszero(α) && return descendants # No excitation (avoids 0/0 if ω = 0)
     next_gen = immigrants
     while !isempty(next_gen)
         # OPTIMIZE: Can this be improved by avoiding allocations of `curr_gen` and `next_gen`? Or does the compiler take care of that?

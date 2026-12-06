@@ -74,17 +74,12 @@ function BootstrapTest(
     pp_est = fit(PP, h; rng=rng)
     stat = statistic(S, pp_est, h)
 
-    # One seed per simulation, drawn before running them in parallel, so that the results
-    # depend only on `rng` and not on the number of threads or on task scheduling.
+    # Per-simulation seeds keep results independent of the thread count
     seeds = rand(rng, UInt, n_sims)
-
-    # Simulate from the estimated process, refit on each simulation and compute the
-    # statistic under the refitted process
     sim_stats = tmap(Float64, seeds) do seed
         local_rng = Xoshiro(seed)
         sim = simulate(local_rng, pp_est, h.tmin, h.tmax)
-        # A simulation without events cannot be fitted (e.g. its mark distribution),
-        # so its statistic is computed under the process that generated it.
+        # Empty simulations can't be refitted
         sim_est = isempty(sim) ? pp_est : fit(PP, sim; rng=local_rng)
         return statistic(S, sim_est, sim)
     end
