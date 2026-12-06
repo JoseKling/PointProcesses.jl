@@ -76,26 +76,15 @@ function MonteCarloTest(
     # Calculate statistic from data
     stat = statistic(S, pp, h)
 
-    # Initialize vector with test statistics from simulations
-    sim_stats = Vector{typeof(stat)}(undef, n_sims)
-
-    # One seed per simulation, drawn before spawning tasks, so that the results depend
-    # only on `rng` and not on the number of threads or on task scheduling.
+    # One seed per simulation, drawn before running them in parallel, so that the results
+    # depend only on `rng` and not on the number of threads or on task scheduling.
     seeds = rand(rng, UInt, n_sims)
 
-    # Split the simulations in one chunk per thread
-    chunk_size = max(1, cld(n_sims, Threads.nthreads()))
-
-    tasks = map(Iterators.partition(1:n_sims, chunk_size)) do idxs
-        Threads.@spawn for i in idxs
-            local_rng = Xoshiro(seeds[i])
-            # Simulates a process and uses the initial process
-            # to calculate the test statistic
-            sim = simulate(local_rng, pp, h.tmin, h.tmax)
-            sim_stats[i] = statistic(S, pp, sim)
-        end
+    # Simulate from the process and compute the statistic under the same process
+    sim_stats = tmap(typeof(stat), seeds) do seed
+        sim = simulate(Xoshiro(seed), pp, h.tmin, h.tmax)
+        return statistic(S, pp, sim)
     end
-    fetch.(tasks)
     return MonteCarloTest(n_sims, stat, sim_stats)
 end
 
