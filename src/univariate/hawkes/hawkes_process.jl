@@ -53,7 +53,8 @@ end
 # ψ = α/ω, taken as 0 when α = 0 (even if ω = 0)
 branching_ratio(hp::HawkesProcess) = iszero(hp.α) ? zero(hp.α) : hp.α / hp.ω
 
-# The intensity decays between events, so its value at `t` bounds it until the next event
+# The intensity decays between events, so its value just after `t` (counting an event at
+# exactly `t`) bounds it until the next event
 function ground_intensity_bound(hp::HawkesProcess{T}, t::R, h::History) where {T,R<:Real}
     U = promote_type(T, float(R))
     times = event_times(h)

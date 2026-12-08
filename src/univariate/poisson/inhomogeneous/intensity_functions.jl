@@ -12,8 +12,7 @@ Polynomial intensity function with optional link function.
 # Fields
 
 - `coefficients::Vector{R}`: polynomial coefficients [a₀, a₁, ..., aₙ].
-- `link::Symbol`: link function applied to the polynomial (`:identity` or `:log`). Also the
-  type parameter `L`, e.g. `PolynomialIntensity{Float64,:log}`.
+- `link::L`: link function applied to the polynomial (`:identity` or `:log`).
 
 # Constructor
 
@@ -39,7 +38,7 @@ PolynomialIntensity([1.0, 2.0, 0.5])
 """
 struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
     coefficients::Vector{R}
-    link::Symbol
+    link::L
 
     function PolynomialIntensity(
         coefficients::Vector{R}; link::Symbol=:identity
@@ -47,7 +46,7 @@ struct PolynomialIntensity{R<:Real,L} <: ParametricIntensity
         if link ∉ (:identity, :log)
             throw(ArgumentError("link must be :identity or :log, got :$link"))
         end
-        return new{R,link}(coefficients, link)
+        return new{R,Symbol}(coefficients, link)
     end
 end
 
@@ -292,21 +291,16 @@ end
 
 # PolynomialIntensity
 """
-    from_params(::Type{<:PolynomialIntensity}, params; link)
+    from_params(::Type{<:PolynomialIntensity}, params; link=:identity)
 
-Construct PolynomialIntensity from parameters. The link defaults to the type's `L`
-parameter, or `:identity` if unspecified.
+Construct PolynomialIntensity from parameters. The link is not part of the type, so a
+log-link intensity must be fitted with `link=:log`.
 """
 function from_params(
-    F::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=polynomial_link(F)
+    ::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=:identity
 )
     # Keep params as-is to support ForwardDiff.Dual types
     return PolynomialIntensity(collect(params); link=link)
-end
-
-# Subtype check: dispatch on `L` loses specificity to `Type{<:PolynomialIntensity}`
-function polynomial_link(F::Type{<:PolynomialIntensity})
-    return F <: PolynomialIntensity{<:Real,:log} ? :log : :identity
 end
 
 # ExponentialIntensity

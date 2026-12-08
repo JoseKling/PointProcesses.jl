@@ -133,13 +133,24 @@ end
 end
 
 @testset "Reproducibility" begin
-    # Seeded tests give the same simulations in the same order
-    bt_a = BootstrapTest(KSDistance{Uniform}, PP, h2; n_sims=200, rng=Xoshiro(11))
-    bt_b = BootstrapTest(KSDistance{Uniform}, PP, h2; n_sims=200, rng=Xoshiro(11))
-    @test bt_a.sim_stats == bt_b.sim_stats
-    mc_a = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
-    mc_b = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
-    @test mc_a.sim_stats == mc_b.sim_stats
+    # Seeded tests match a sequential loop with one seed per simulation, so they do not
+    # depend on the number of threads
+    master = Xoshiro(11)
+    pp_est = fit(PP, h2; rng=master)
+    bt_ref = map(rand(master, UInt, 200)) do seed
+        local_rng = Xoshiro(seed)
+        sim = simulate(local_rng, pp_est, h2.tmin, h2.tmax)
+        sim_est = isempty(sim) ? pp_est : fit(PP, sim; rng=local_rng)
+        return statistic(KSDistance{Uniform}, sim_est, sim)
+    end
+    bt = BootstrapTest(KSDistance{Uniform}, PP, h2; n_sims=200, rng=Xoshiro(11))
+    @test bt.sim_stats == bt_ref
+    mc_ref = map(rand(Xoshiro(11), UInt, 200)) do seed
+        sim = simulate(Xoshiro(seed), pp, h2.tmin, h2.tmax)
+        return statistic(KSDistance{Uniform}, pp, sim)
+    end
+    mc = MonteCarloTest(KSDistance{Uniform}, pp, h2; n_sims=200, rng=Xoshiro(11))
+    @test mc.sim_stats == mc_ref
     # `rng` also seeds the fit, so the global RNG doesn't matter
     h_hp = simulate(Xoshiro(3), HawkesProcess(1.0, 1.0, 2.0), 0.0, 50.0)
     mc_c = MonteCarloTest(

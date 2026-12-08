@@ -1625,21 +1625,33 @@ end
     @test f(pp_fit.intensity_function.coefficients) >= f([2.0, 0.3])
 end
 
+@testset "Repeated trials with a custom mark distribution" begin
+    struct CountingMarks <: AbstractMarkDistribution
+        n::Int
+    end
+    # Only the `History` form, which single-history fits call
+    PointProcesses.fit(::Type{CountingMarks}, h::History) = CountingMarks(nb_events(h))
+    # Overlapping trials with an event at the same time
+    trials = [History([1.0, 2.0], 0.0, 3.0, [0.1, 0.2]), History([1.0], 0.0, 3.0, [0.3])]
+    EI = InhomogeneousPoissonProcess{ExponentialIntensity{Float64},CountingMarks}
+    @test fit(EI, trials, [0.0, 0.0]).mark_dist == CountingMarks(3)
+    PC = InhomogeneousPoissonProcess{PiecewiseConstantIntensity{Float64},CountingMarks}
+    @test fit(PC, trials, 2).mark_dist == CountingMarks(3)
+end
+
 @testset "Fit with the type of an existing process" begin
     poly_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([2.0, 0.3]))
     h_poly = simulate(Xoshiro(7), poly_ipp, 0.0, 10.0)
     @test fit(typeof(poly_ipp), h_poly, [1.0, 0.0]) isa typeof(poly_ipp)
-    # The link is part of the type, so fitting with the type keeps it
+    @test fit(PolynomialIntensity{Float64}, h_poly, [1.0, 0.0]).link == :identity
+    # The link is not part of the type, so a log link is passed explicitly
     log_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([0.5, 0.1]; link=:log))
-    @test typeof(log_ipp.intensity_function) == PolynomialIntensity{Float64,:log}
     h_log = simulate(Xoshiro(1), log_ipp, 0.0, 10.0)
-    fitted_log = fit(typeof(log_ipp), h_log, [0.0, 0.0])
+    fitted_log = fit(typeof(log_ipp), h_log, [0.0, 0.0]; link=:log)
     @test fitted_log isa typeof(log_ipp)
     @test fitted_log.intensity_function.link == :log
     @test fitted_log.intensity_function.coefficients ≈
         fit(PolynomialIntensity{Float64}, h_log, [0.0, 0.0]; link=:log).coefficients
-    # A type without a link still defaults to the identity link
-    @test fit(PolynomialIntensity{Float64}, h_poly, [1.0, 0.0]).link == :identity
 end
 
 @testset "Time change with zero intensity" begin

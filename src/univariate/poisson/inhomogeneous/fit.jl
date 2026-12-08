@@ -99,6 +99,16 @@ function StatsAPI.fit(
     return InhomogeneousPoissonProcess(intensity, mark_dist)
 end
 
+# All events as one history, so that mark distributions are fitted on a `History` as in the
+# single-history methods. Trials can overlap, so times may repeat: skip the checks.
+function pooled_history(hs::AbstractVector{<:History})
+    times = mapreduce(event_times, vcat, hs)
+    marks = mapreduce(event_marks, vcat, hs)
+    perm = sortperm(times)
+    tmin, tmax = minimum(min_time, hs), maximum(max_time, hs)
+    return History(times[perm], tmin, tmax, marks[perm]; check_args=false)
+end
+
 function StatsAPI.fit(
     ::Type{<:InhomogeneousPoissonProcess{F,D}},
     hs::AbstractVector{<:History},
@@ -107,7 +117,7 @@ function StatsAPI.fit(
     kwargs...,
 ) where {F<:ParametricIntensity,D}
     # Fit mark distribution independently
-    mark_dist = fit(D, mapreduce(event_marks, vcat, hs))
+    mark_dist = fit(D, pooled_history(hs))
 
     intensity = fit(F, hs, init_params; integration_config=integration_config, kwargs...)
     return InhomogeneousPoissonProcess(intensity, mark_dist)
@@ -148,7 +158,7 @@ function StatsAPI.fit(
     breakpoints::Vector;
     kwargs...,
 ) where {R,D}
-    mark_dist = fit(D, mapreduce(event_marks, vcat, hs))
+    mark_dist = fit(D, pooled_history(hs))
     rates = piecewise_constant_rates(R, hs, breakpoints)
     intensity = PiecewiseConstantIntensity(breakpoints, rates)
     return InhomogeneousPoissonProcess(intensity, mark_dist)
