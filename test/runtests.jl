@@ -69,6 +69,9 @@ DocMeta.setdocmeta!(PointProcesses, :DocTestSetup, :(using PointProcesses); recu
     end
     @testset verbose = true "Hawkes" begin
         include("hawkes.jl")
+        @testset verbose = true "Multivariate" begin
+            include("multivariate_hawkes.jl")
+        end
     end
     @testset verbose = true "PPTests" begin
         include("hypothesis_tests.jl")

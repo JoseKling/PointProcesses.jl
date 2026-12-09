@@ -22,8 +22,10 @@ using CSV
 using DataFrames
 using Dates
 using Distributions
+using HypothesisTests: ApproximateOneSampleKSTest
 using PointProcesses
 using Plots
+using Random
 
 # First let's open our data. This data records litter box entries taken from three cats over a period of one month. 
 root = pkgdir(PointProcesses)
@@ -31,7 +33,8 @@ data = CSV.read(joinpath(root, "docs", "examples", "data", "cats.csv"), DataFram
 
 # This dataset has three cats in it, so let's first separate out each cat, using their weight to infer their identity
 cat_weights = [parse(Float64, split(i)[1]) for i in data.Value]
-clusters = kmeans(reshape(cat_weights, 1, :), 3; maxiter=100, display=:none)
+# We seed the clustering so that the cat identities are stable across runs.
+clusters = kmeans(reshape(cat_weights, 1, :), 3; maxiter=100, display=:none, rng=Xoshiro(2))
 
 data.CatWeight = cat_weights
 data.CatID = clusters.assignments;
@@ -176,5 +179,114 @@ println("the null hypothesis that the Hawkes process is a good fit to the data."
 
 # From this analysis, it seems that we can say that litter-box usage is indeed a self-exciting process, as the fitted Hawkes process provides a good fit to the data.
 # It's worth considering that we have ignored the identities of the cats in this analysis. A more thorough analysis could involve fitting a multivariate Hawkes process,
-# where each cat is represented as a separate dimension. This would allow us to capture the interactions between the cats more accurately. This will be the subject of a 
-# future tutorial.
+# where each cat is represented as a separate dimension. This would allow us to capture the interactions between the cats more accurately, which is exactly what we
+# will do in the rest of this tutorial.
+
+# ## Fitting a Multivariate Hawkes Process
+# In the analysis above we pooled the entries of all three cats into a single event stream. But we already assigned each event to a cat,
+# so we can ask a richer question: does an entry by one cat trigger entries by the other cats? A multivariate Hawkes process
+# models exactly this. Each cat gets its own dimension ``d``, with its own baseline intensity ``μ_d`` and decay rate ``ω_d``,
+# and the excitation becomes a matrix ``α``, where the entry ``α_{d, l}`` measures how much an event in dimension ``l``
+# excites events in dimension ``d``. The ground intensity of dimension ``d`` is:
+# ``λ_d(t|\mathcal H_t) = μ_d + \sum_{l=1}^M \sum_{tᵢ^l < t} α_{d,l} \exp{-ω_d (t - tᵢ^l)}``
+# where ``tᵢ^l`` are the event times of dimension ``l``, and ``M`` is the number of dimensions (here, the number of cats).
+# A multivariate history is built by passing one vector of event times per dimension, in our case one per cat.
+# Note that the dimension of each event is then determined by which vector it belongs to: dimension 1 is cat 1, and so on.
+mv_history = History([cat1_times, cat2_times, cat3_times], 0.0, maximum(data.t) + 1.0)
+
+# Fitting works exactly like in the univariate case, using an EM algorithm
+# (Lewis & Mohler, 2011) specialized to multivariate exponential kernels.
+mv_hawkes = fit(MultivariateHawkesProcess{Float64}, mv_history; rng=Xoshiro(1))
+
+println("μ = ", mv_hawkes.μ) # hide
+println("ω = ", mv_hawkes.ω) # hide
+println("α =") # hide
+show(stdout, "text/plain", mv_hawkes.α) # hide
+
+# The branching ratio generalizes to a matrix: for the exponential kernel, the expected
+# number of events in dimension ``d`` triggered by a single event in dimension ``l`` is
+# ``α_{d, l} / ω_d``. Summing this ratio over the destination dimension ``d`` gives the
+# expected total number of "daughters" of a parent event in dimension ``l``, the direct
+# analogue of the univariate branching ratio.
+R = mv_hawkes.α ./ mv_hawkes.ω'
+println("Branching matrix α[d, l] / ω[d]:") # hide
+show(stdout, "text/plain", R) # hide
+println("Expected daughters per parent event: ", vec(sum(R; dims=1))) # hide
+
+# The matrix is easier to read as a heatmap. Remember the orientation: the column is the
+# triggering cat ``l`` and the row is the excited cat ``d``.
+heatmap(
+    mv_hawkes.α;
+    title="Fitted excitation matrix α",
+    xlabel="Triggering cat",
+    ylabel="Excited cat",
+    xticks=(1:3, ["Cat 1", "Cat 2", "Cat 3"]),
+    yticks=(1:3, ["Cat 1", "Cat 2", "Cat 3"]),
+)
+
+# The strongest excitations run between cats 2 and 3, in both directions, suggesting that
+# entries by these two cats tend to follow one another. Cat 1, on the other hand, shows
+# almost no self-excitation: its own entries barely trigger further entries, and its
+# activity is mostly driven by the other cats. This kind of asymmetry is invisible to a
+# univariate model, which pools all cats together.
+#
+# We can also visualize the fitted ground intensity of each dimension over time, using
+# `ground_intensity`, which sums the baseline and the exponentially decaying contributions
+# of all past events across all dimensions.
+function λ_mv(d::Int, t::Real)
+    return ground_intensity(mv_hawkes, t, mv_history, d)
+end
+
+u = range(0.0, maximum(data.t) + 1.0; length=2000)
+
+p_mv = [
+    plot(
+        u,
+        λ_mv.(d, u);
+        xlabel="Time (minutes)",
+        ylabel="Intensity (events/min)",
+        title="Cat $d fitted intensity",
+        legend=false,
+    ) for d in 1:3
+]
+
+plot(p_mv...; layout=(3, 1), size=(800, 600))
+
+# As a final sanity check, we can simulate a realization from the fitted multivariate
+# model and compare its event plot against the observed data. The simulation uses the
+# cluster representation of the Hawkes process, where each event in dimension ``l``
+# triggers Poisson bursts in every dimension ``d`` at rates ``α_{d, l} \exp{-ω_d (t - t_p)}``.
+sim = simulate(mv_hawkes, 0.0, maximum(data.t) + 1.0)
+sim_times = [History(sim, d).times for d in 1:3]
+
+p_obs = [
+    eventplot([cat1_times, cat2_times, cat3_times][d]; title="Cat $d (observed)") for
+    d in 1:3
+]
+p_sim = [eventplot(sim_times[d]; title="Cat $d (simulated)") for d in 1:3]
+
+plot(p_obs..., p_sim...; layout=(3, 2), size=(900, 600))
+
+# The simulated realization reproduces the clustered, bursty character of the observed
+# data, including the cross-cat clustering.
+#
+# Like before, we should assess goodness of fit with the time-rescaling theorem. For a
+# multivariate process, each dimension is rescaled by its own compensator, so we apply
+# the test per dimension: if the model is correct, the rescaled inter-event times of each
+# cat are independent and identically distributed standard exponential variables.
+rescaled = time_change(mv_history, mv_hawkes)
+
+for d in 1:3
+    inter = diff(History(rescaled, d).times)
+    ks = ApproximateOneSampleKSTest(inter, Exponential(1))
+    println("Cat $d KS p-value: ", round(pvalue(ks); digits=4))
+end
+
+# The test rejects the model for cats 1 and 2, though only marginally for cat 2, while
+# cat 3 passes comfortably. This is a reminder that a Hawkes process with a constant
+# baseline cannot represent everything
+# going on in this data: we saw earlier that litter box usage has a strong daily
+# seasonality, which the fitted model attributes entirely to self-excitation. A natural
+# next step would be a multivariate Hawkes process with time-varying baselines, or
+# checking the fit on longer stretches of data. Even so, the fitted excitation matrix
+# gives a useful first picture of how the cats influence each other.
