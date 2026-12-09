@@ -51,3 +51,12 @@ end
     @test event_marks(h2) isa Vector{<:Real}
     @test event_dims(h2) isa Vector{<:Int}
 end
+
+@testset "Marks and zero rates" begin
+    h_m = History([[0.1], [0.2]], 0.0, 1.0, [[0.0], [0.5]])
+    m = sample_mark(Xoshiro(1), imp, 0.5, h_m, 2)
+    @test m isa Float64 && m >= 0
+    # A dimension with zero rate has an empty rescaled window, which must not throw
+    h_z = History([[0.5], Float64[]], 0.0, 1.0)
+    @test nb_events(time_change(h_z, PoissonProcess([1.0, 0.0]))) == 1
+end

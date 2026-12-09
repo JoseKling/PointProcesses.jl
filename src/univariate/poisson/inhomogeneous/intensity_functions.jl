@@ -291,13 +291,14 @@ end
 
 # PolynomialIntensity
 """
-    from_params(::Type{PolynomialIntensity{R}}, params; link=:identity)
+    from_params(::Type{<:PolynomialIntensity}, params; link=:identity)
 
-Construct PolynomialIntensity from parameters.
+Construct PolynomialIntensity from parameters. The link is not part of the type, so a
+log-link intensity must be fitted with `link=:log`.
 """
 function from_params(
-    ::Type{PolynomialIntensity{R}}, params::AbstractVector; link::Symbol=:identity
-) where {R}
+    ::Type{<:PolynomialIntensity}, params::AbstractVector; link::Symbol=:identity
+)
     # Keep params as-is to support ForwardDiff.Dual types
     return PolynomialIntensity(collect(params); link=link)
 end

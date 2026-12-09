@@ -111,3 +111,26 @@ end
     tup = ground_intensity_bound(pp32, 0.0, h64)
     @test typeof(tup[1]) === typeof(tup[2]) === Float64
 end
+
+@testset "Simulation bounds" begin
+    pp_b = PoissonProcess(2.0)
+    # Integer and mixed bounds are converted to floating point
+    @test simulate(Xoshiro(1), pp_b, 0, 10) isa History{Float64}
+    @test simulate(Xoshiro(1), pp_b, 0, 10.0) isa History{Float64}
+    @test simulate(Xoshiro(1), pp_b, 0.0f0, 10.0f0) isa History{Float32}
+    @test simulate(Xoshiro(1), PoissonProcess(2.0f0), 0, 10.0f0) isa History{Float32}
+    @test simulate_ogata(Xoshiro(1), pp_b, 0, 10) isa History{Float64}
+    @test_throws DomainError simulate(pp_b, 10.0, 5.0)
+    @test_throws DomainError simulate(pp_b, 1.0, 1.0)
+    @test_throws DomainError simulate(pp_b, 0.0, Inf)
+    @test_throws DomainError simulate(pp_b, -Inf, 0.0)
+    @test_throws DomainError simulate_ogata(Xoshiro(1), pp_b, 0.0, Inf)
+end
+
+@testset "Bare type fit" begin
+    h_bare = simulate(Xoshiro(3), PoissonProcess(2.0), 0.0, 100.0)
+    @test fit(PoissonProcess, h_bare) == fit(PoissonProcess{Float64,NoMarks}, h_bare)
+    @test fit(PoissonProcess, [h_bare, h_bare]).λ ≈ nb_events(h_bare) / 100
+    @test fit(PoissonProcess, History(Float32[1], 0.0f0, 2.0f0)) isa PoissonProcess{Float32}
+    @test_throws ArgumentError fit(PoissonProcess, History([1.0], 0.0, 2.0, [0.5]))
+end

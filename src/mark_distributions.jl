@@ -63,6 +63,28 @@ StatsAPI.fit(::Type{NoMarks}, h) = NoMarks()
 
 StatsAPI.fit(::Type{NoMarks}, marks, weights) = NoMarks()
 
+# Mark type for fitting a bare process type, e.g. `fit(PoissonProcess, h)`
+function default_mark_type(hs::AbstractVector{<:History})
+    if all(h -> eltype(event_marks(h)) === Nothing, hs)
+        return NoMarks
+    end
+    return throw(
+        ArgumentError(
+            "Cannot choose a mark distribution for a marked history. Give it in the process " *
+            "type, e.g. `fit(PoissonProcess{Float64,Normal}, h)`.",
+        ),
+    )
+end
+
+default_mark_type(h::History) = default_mark_type([h])
+
+# Parameter type for fitting a bare process type
+function default_param_type(hs::AbstractVector{<:History})
+    return mapreduce(h -> float(eltype(event_times(h))), promote_type, hs)
+end
+
+default_param_type(h::History) = float(eltype(event_times(h)))
+
 DensityInterface.densityof(::NoMarks, t, ::History, ::Nothing) = 1.0
 
 DensityInterface.densityof(::NoMarks, t, ::History, m) = 0.0

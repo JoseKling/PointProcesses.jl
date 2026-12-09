@@ -1665,3 +1665,74 @@ end
         @test all(isfinite, g_sin)
     end
 end
+
+@testset "Repeated trials" begin
+    # Histories are pooled as independent trials, not concatenated
+    pc_true = InhomogeneousPoissonProcess(
+        PiecewiseConstantIntensity([0.0, 5.0, 10.0], [2.0, 4.0])
+    )
+    trials = [simulate(Xoshiro(i), pc_true, 0.0, 10.0) for i in 1:50]
+    PC = InhomogeneousPoissonProcess{PiecewiseConstantIntensity{Float64},NoMarks}
+    rates = fit(PC, trials, 2).intensity_function.rates
+    @test rates[1] ≈ sum(nb_events(h, 0.0, 5.0) for h in trials) / (50 * 5)
+    @test rates[2] ≈ sum(nb_events(h, 5.0, 10.0) for h in trials) / (50 * 5)
+    # Bins only partly covered by the histories use the observed time only
+    h_part = History([6.0, 7.0], 5.0, 10.0)
+    @test fit(PC, h_part, [0.0, 5.0, 10.0]).intensity_function.rates == [0.0, 0.4]
+
+    poly_true = InhomogeneousPoissonProcess(PolynomialIntensity([2.0, 0.3]))
+    trials_poly = [simulate(Xoshiro(i), poly_true, 0.0, 10.0) for i in 1:30]
+    PP_poly = InhomogeneousPoissonProcess{PolynomialIntensity{Float64},NoMarks}
+    coefs = fit(PP_poly, trials_poly, [1.0, 0.0]).intensity_function.coefficients
+    @test coefs ≈ [2.0, 0.3] rtol = 0.2
+    # Pooled likelihood = sum of the per-trial likelihoods
+    pp_fit = fit(PP_poly, trials_poly, [1.0, 0.0])
+    f(c) = sum(
+        h -> logdensityof(InhomogeneousPoissonProcess(PolynomialIntensity(c)), h),
+        trials_poly,
+    )
+    @test f(pp_fit.intensity_function.coefficients) >= f([2.0, 0.3])
+end
+
+@testset "Repeated trials with a custom mark distribution" begin
+    struct CountingMarks <: AbstractMarkDistribution
+        n::Int
+    end
+    # Only the `History` form, which single-history fits call
+    PointProcesses.fit(::Type{CountingMarks}, h::History) = CountingMarks(nb_events(h))
+    # Overlapping trials with an event at the same time
+    trials = [History([1.0, 2.0], 0.0, 3.0, [0.1, 0.2]), History([1.0], 0.0, 3.0, [0.3])]
+    EI = InhomogeneousPoissonProcess{ExponentialIntensity{Float64},CountingMarks}
+    @test fit(EI, trials, [0.0, 0.0]).mark_dist == CountingMarks(3)
+    PC = InhomogeneousPoissonProcess{PiecewiseConstantIntensity{Float64},CountingMarks}
+    @test fit(PC, trials, 2).mark_dist == CountingMarks(3)
+end
+
+@testset "Fit with the type of an existing process" begin
+    poly_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([2.0, 0.3]))
+    h_poly = simulate(Xoshiro(7), poly_ipp, 0.0, 10.0)
+    @test fit(typeof(poly_ipp), h_poly, [1.0, 0.0]) isa typeof(poly_ipp)
+    @test fit(PolynomialIntensity{Float64}, h_poly, [1.0, 0.0]).link == :identity
+    # The link is not part of the type, so a log link is passed explicitly
+    log_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([0.5, 0.1]; link=:log))
+    h_log = simulate(Xoshiro(1), log_ipp, 0.0, 10.0)
+    fitted_log = fit(typeof(log_ipp), h_log, [0.0, 0.0]; link=:log)
+    @test fitted_log isa typeof(log_ipp)
+    @test fitted_log.intensity_function.link == :log
+    @test fitted_log.intensity_function.coefficients ≈
+        fit(PolynomialIntensity{Float64}, h_log, [0.0, 0.0]; link=:log).coefficients
+end
+
+@testset "Time change with zero intensity" begin
+    # A zero rate gives the empty rescaled window [0, 0) instead of throwing
+    zero_ipp = InhomogeneousPoissonProcess(PiecewiseConstantIntensity([0.0, 1.0], [0.0]))
+    h_zero = time_change(History([0.5], 0.0, 1.0), zero_ipp)
+    @test duration(h_zero) == 0
+    @test event_times(h_zero) == [0.0]
+end
+
+@testset "Integer simulation bounds" begin
+    poly_ipp = InhomogeneousPoissonProcess(PolynomialIntensity([2.0, 0.3]))
+    @test simulate(Xoshiro(1), poly_ipp, 0, 10) isa History{Float64}
+    @test simulate(Xoshiro(1), poly_ipp, 0, 10.0) isa History{Float64}
+end

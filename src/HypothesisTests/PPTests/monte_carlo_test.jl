@@ -48,7 +48,8 @@ procedure does not account for parameter estimation error. For more details on t
 - `pp::Union{AbstractPointProcess, Type{<:AbstractPointProcess}}`: the null hypothesis model family
 - `h::History`: the observed event history
 - `n_sims::Int=1000`: number of simulations to perform for the test
-- `rng::AbstractRNG=default_rng()`: Random number generator
+- `rng::AbstractRNG=default_rng()`: Random number generator. If `pp` is a type, it is also
+  passed to `fit(pp, h; rng)`, so custom `fit` methods must accept an `rng` keyword.
 
 # Returns
 - `MonteCarloTest`: test result object containing the observed statistic, simulated statistics, and test metadata
@@ -75,41 +76,26 @@ function MonteCarloTest(
     # Calculate statistic from data
     stat = statistic(S, pp, h)
 
-    # Initialize vector with test statistics from simulations
-    sim_stats = Vector{typeof(stat)}(undef, n_sims)
-
-    # Split sim_stats in one chunk per thread
-    chunk_size = max(1, length(sim_stats) ÷ Threads.nthreads())
-    chunks = Iterators.partition(sim_stats, chunk_size)
-
-    # Lock for accessing the master rng safely
-    l = ReentrantLock()
-
-    tasks = map(chunks) do chunk
-        Threads.@spawn begin
-
-            # Local rng seeded deterministically from the master rng 
-            local_rng = lock(() -> Xoshiro(rand(rng, UInt)), l)
-
-            for i in eachindex(chunk)
-                # Simulates a process and uses the initial process
-                # to calculate the test statistic
-                sim = simulate(local_rng, pp, h.tmin, h.tmax)
-                chunk[i] = statistic(S, pp, sim)
-            end
-        end
+    # Per-simulation seeds keep results independent of the thread count
+    seeds = rand(rng, UInt, n_sims)
+    sim_stats = tmap(typeof(stat), seeds) do seed
+        sim = simulate(Xoshiro(seed), pp, h.tmin, h.tmax)
+        return statistic(S, pp, sim)
     end
-    fetch.(tasks)
     return MonteCarloTest(n_sims, stat, sim_stats)
 end
 
 function MonteCarloTest(
-    S::Type{<:Statistic}, PP::Type{<:AbstractPointProcess}, h::History; kwargs...
+    S::Type{<:Statistic},
+    PP::Type{<:AbstractPointProcess},
+    h::History;
+    rng::AbstractRNG=default_rng(),
+    kwargs...,
 )
     if isempty(h.times)
         throw(ArgumentError("Test is not valid for empty event history."))
     end
 
-    pp_est = fit(PP, h)
-    return MonteCarloTest(S, pp_est, h; kwargs...)
+    pp_est = fit(PP, h; rng=rng)
+    return MonteCarloTest(S, pp_est, h; rng=rng, kwargs...)
 end
