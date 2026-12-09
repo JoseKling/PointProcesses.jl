@@ -13,14 +13,15 @@ end
 
 # Validate [tmin, tmax) and promote its bounds to a common float type
 function float_bounds(tmin::Real, tmax::Real)
-    if !(tmin < tmax)
+    if !(isfinite(tmin) && isfinite(tmax) && tmin < tmax)
         throw(
             DomainError(
-                (tmin, tmax), "The simulation interval [tmin, tmax) must have tmin < tmax."
+                (tmin, tmax),
+                "The simulation interval [tmin, tmax) must be finite with tmin < tmax.",
             ),
         )
     end
-    return promote(float(tmin), float(tmax))
+    return float.(promote(tmin, tmax))
 end
 
 """

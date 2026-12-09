@@ -118,9 +118,13 @@ end
     @test simulate(Xoshiro(1), pp_b, 0, 10) isa History{Float64}
     @test simulate(Xoshiro(1), pp_b, 0, 10.0) isa History{Float64}
     @test simulate(Xoshiro(1), pp_b, 0.0f0, 10.0f0) isa History{Float32}
+    @test simulate(Xoshiro(1), PoissonProcess(2.0f0), 0, 10.0f0) isa History{Float32}
     @test simulate_ogata(Xoshiro(1), pp_b, 0, 10) isa History{Float64}
     @test_throws DomainError simulate(pp_b, 10.0, 5.0)
     @test_throws DomainError simulate(pp_b, 1.0, 1.0)
+    @test_throws DomainError simulate(pp_b, 0.0, Inf)
+    @test_throws DomainError simulate(pp_b, -Inf, 0.0)
+    @test_throws DomainError simulate_ogata(Xoshiro(1), pp_b, 0.0, Inf)
 end
 
 @testset "Bare type fit" begin
