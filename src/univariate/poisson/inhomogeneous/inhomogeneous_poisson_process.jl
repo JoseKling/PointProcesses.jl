@@ -61,7 +61,9 @@ end
 
 ## AbstractPointProcess interface
 
-ground_intensity(pp::InhomogeneousPoissonProcess, t, h::History) = pp.intensity_function(t)
+function ground_intensity(pp::InhomogeneousPoissonProcess, t, h::UnivariateHistory)
+    return pp.intensity_function(t)
+end
 
 """
     ground_intensity_bound(pp::InhomogeneousPoissonProcess, t, h)
@@ -71,7 +73,9 @@ Compute a local upper bound on the ground intensity.
 This delegates to `intensity_bound` defined for specific intensity function types
 in intensity_methods.jl. Analytical bounds are used when available.
 """
-function ground_intensity_bound(pp::InhomogeneousPoissonProcess, t::T, h::History) where {T}
+function ground_intensity_bound(
+    pp::InhomogeneousPoissonProcess, t::T, h::UnivariateHistory
+) where {T}
     return intensity_bound(pp.intensity_function, t, h)
 end
 
@@ -85,7 +89,7 @@ in intensity_methods.jl. Analytical integrals are used when available, otherwise
 numerical integration is performed using the configuration stored in `pp.integration_config`.
 """
 function integrated_ground_intensity(
-    pp::InhomogeneousPoissonProcess, h::History, t_start::T, t_end::T
+    pp::InhomogeneousPoissonProcess, h::UnivariateHistory, t_start::T, t_end::T
 ) where {T}
     return integrated_intensity(
         pp.intensity_function, t_start, t_end, pp.integration_config
@@ -95,7 +99,7 @@ end
 ## Time change
 
 """
-    time_change(h::History, pp::InhomogeneousPoissonProcess)
+    time_change(h::UnivariateHistory, pp::InhomogeneousPoissonProcess)
 
 Apply the time rescaling theorem to history `h` using the compensator
 ``Λ(t) = ∫_{tmin}^{t} λ(s) ds`` of the inhomogeneous Poisson process `pp`.
@@ -104,7 +108,7 @@ The transformed event times form a unit-rate (homogeneous) Poisson process on
 ``[0, Λ(tmax)]``, which makes the standard goodness-of-fit tests (e.g. KS against
 `Uniform` or `Exponential`) applicable.
 """
-function time_change(h::History, pp::InhomogeneousPoissonProcess)
+function time_change(h::UnivariateHistory, pp::InhomogeneousPoissonProcess)
     f = pp.intensity_function
     config = pp.integration_config
     edges = vcat(h.tmin, h.times, h.tmax)

@@ -10,7 +10,7 @@ end
 
 function Distributions.suffstats(
     ::Union{Type{<:PoissonProcess},Type{<:MultivariatePoissonProcess}},
-    histories::AbstractVector{<:History},
+    histories::AbstractVector{<:AbstractHistory},
     weights::AbstractVector{W},
 ) where {W}
     total_duration = mapreduce(
@@ -30,12 +30,12 @@ function Distributions.suffstats(
 end
 
 function Distributions.suffstats(
-    pptype::Type{<:AbstractPointProcess}, histories::AbstractVector{<:History}
+    pptype::Type{<:AbstractPointProcess}, histories::AbstractVector{<:AbstractHistory}
 )
     weights = ones(length(histories))
     return suffstats(pptype, histories, weights)
 end
 
-function Distributions.suffstats(pptype::Type{<:AbstractPointProcess}, h::History)
+function Distributions.suffstats(pptype::Type{<:AbstractPointProcess}, h::AbstractHistory)
     return suffstats(pptype, [h])
 end

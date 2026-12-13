@@ -28,7 +28,7 @@ This is the objective function to minimize during MLE. It uses the general form:
 Negative log-likelihood value (to be minimized).
 =#
 function negative_loglikelihood_ipp(
-    h::History, f::ParametricIntensity; integration_config=IntegrationConfig()
+    h::UnivariateHistory, f::ParametricIntensity; integration_config=IntegrationConfig()
 )
     # Check for invalid intensities at event times and sum log intensities
     log_sum = zero(eltype(h.times))
@@ -57,7 +57,7 @@ end
 
 function StatsAPI.fit(
     F::Type{<:ParametricIntensity},
-    h::History,
+    h::UnivariateHistory,
     init_params;
     optimizer=LBFGS(),
     autodiff=:forward,
@@ -84,7 +84,7 @@ end
 
 function StatsAPI.fit(
     ::Type{<:InhomogeneousPoissonProcess{F,D}},
-    h::History,
+    h::UnivariateHistory,
     init_params;
     integration_config=IntegrationConfig(),
     kwargs...,
@@ -100,7 +100,7 @@ end
 
 function StatsAPI.fit(
     pptype::Type{<:InhomogeneousPoissonProcess},
-    histories::AbstractVector{<:History},
+    histories::AbstractVector{<:UnivariateHistory},
     args...,
 )
     # Concatenate all histories
@@ -118,7 +118,7 @@ end
 
 function StatsAPI.fit(
     ::Type{<:InhomogeneousPoissonProcess{PiecewiseConstantIntensity{R},D}},
-    h::History,
+    h::UnivariateHistory,
     breakpoints::Vector;
     kwargs...,
 ) where {R,D}
@@ -147,7 +147,7 @@ end
 
 function StatsAPI.fit(
     ::Type{<:InhomogeneousPoissonProcess{PiecewiseConstantIntensity{R},D}},
-    h::History,
+    h::UnivariateHistory,
     n_bins::Int;
     kwargs...,
 ) where {R,D}

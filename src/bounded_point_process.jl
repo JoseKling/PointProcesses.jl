@@ -47,7 +47,7 @@ function DensityInterface.logdensityof(bpp::BoundedPointProcess, h)
     return logdensityof(bpp.pp, h)
 end
 
-function time_change(h::History{T}, pp::BoundedPointProcess) where {T}
+function time_change(h::AbstractHistory{T}, pp::BoundedPointProcess) where {T}
     if min_time(h) < min_time(pp) || max_time(h) > max_time(pp)
         throw(ArgumentError("History is defined outside the bounds of the process"))
     end
