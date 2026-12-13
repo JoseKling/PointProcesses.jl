@@ -55,7 +55,7 @@ end
 function intensity_bound(
     f::PolynomialIntensity{R},
     t::T,
-    h::History;
+    h::UnivariateHistory;
     lookahead_factor::Real=1 / 100,
     n_samples::Int=10 * length(f.coefficients),
 ) where {R,T}
@@ -107,7 +107,7 @@ function intensity_bound(f::ExponentialIntensity{R}, t::T; lookahead::T=one(T)) 
 end
 
 function intensity_bound(
-    f::ExponentialIntensity{R}, t::T, h::History; lookahead_factor::Real=1 / 100
+    f::ExponentialIntensity{R}, t::T, h::UnivariateHistory; lookahead_factor::Real=1 / 100
 ) where {R,T}
     dur = duration(h)
     lookahead = T(lookahead_factor * dur)
@@ -137,7 +137,7 @@ Upper bound for sinusoidal intensity.
 
 Maximum is a + |b| (when sin = 1 if b > 0, or sin = -1 if b < 0).
 =#
-function intensity_bound(f::SinusoidalIntensity{R}, t::T, h::History) where {R,T}
+function intensity_bound(f::SinusoidalIntensity{R}, t::T, h::UnivariateHistory) where {R,T}
     U = promote_type(R, T)
     B = U(f.a + abs(f.b))
     L = typemax(U)  # Bound holds for all time
@@ -180,7 +180,9 @@ function integrated_intensity(
     return U(integral)
 end
 
-function intensity_bound(f::PiecewiseConstantIntensity{R}, t::T, h::History) where {R,T}
+function intensity_bound(
+    f::PiecewiseConstantIntensity{R}, t::T, h::UnivariateHistory
+) where {R,T}
     U = promote_type(R, T)
     idx = searchsortedlast(f.breakpoints, t)
 
@@ -229,7 +231,7 @@ end
 function intensity_bound(
     f::LinearCovariateIntensity{R},
     t::T,
-    h::History;
+    h::UnivariateHistory;
     lookahead_factor::Real=1 / 100,
     n_samples::Int=100,
 ) where {R,T}
@@ -263,7 +265,7 @@ function intensity_bound(f::F, t::T; lookahead::T=one(T), n_samples::Int=100) wh
 end
 
 function intensity_bound(
-    f::F, t::T, h::History; lookahead_factor::Real=1 / 100, n_samples::Int=100
+    f::F, t::T, h::UnivariateHistory; lookahead_factor::Real=1 / 100, n_samples::Int=100
 ) where {F,T}
     dur = duration(h)
     lookahead = T(lookahead_factor * dur)

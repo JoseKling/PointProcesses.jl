@@ -33,7 +33,7 @@ export HypothesisTest, pvalue # HypothesisTests
 
 ## History
 
-export History
+export AbstractHistory, History, UnivariateHistory, MultivariateHistory
 export event_times, event_marks, event_dims
 export min_time, max_time, min_mark, max_mark
 export nb_events, has_events, duration, ndims
@@ -89,7 +89,6 @@ include("abstract_point_process.jl")
 include("univariate_process.jl")
 include("multivariate_process.jl")
 include("simulation.jl")
-include("bounded_point_process.jl")
 
 ### Homogeneous Poisson
 include("univariate/poisson/poisson_process.jl")
@@ -117,6 +116,8 @@ include("multivariate/independent_multivariate.jl")
 include("multivariate/multivariate_poisson_process.jl")
 include("univariate/poisson/suffstats.jl")
 include("univariate/poisson/fit.jl")
+
+include("bounded_point_process.jl")
 
 ## Hypothesis tests
 include("HypothesisTests/point_process_tests.jl")

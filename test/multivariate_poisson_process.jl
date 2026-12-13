@@ -27,11 +27,12 @@ end
     @test mark_distribution(pp1, 0, h) == mark_dists
     @test mark_distribution(pp1, 0, h, 2) == mark_dists[2]
     @test intensity(pp1, 0, 0, h) ==
-        [intensity(pp1.processes[d], 0, 0, h) for d in 1:ndims(pp1)]
-    @test intensity(pp1, 0, 0, h, 1) == intensity(pp1.processes[1], 0, 0, h)
+        [intensity(pp1.processes[d], 0, 0, History(h, d)) for d in 1:ndims(pp1)]
+    @test intensity(pp1, 0, 0, h, 1) == intensity(pp1.processes[1], 0, 0, History(h, 1))
     @test log_intensity(pp1, 0, 0, h) ≈
-        [log_intensity(pp1.processes[d], 0, 0, h) for d in 1:ndims(pp1)]
-    @test log_intensity(pp1, 0, 0, h, 1) ≈ log_intensity(pp1.processes[1], 0, 0, h)
+        [log_intensity(pp1.processes[d], 0, 0, History(h, d)) for d in 1:ndims(pp1)]
+    @test log_intensity(pp1, 0, 0, h, 1) ≈
+        log_intensity(pp1.processes[1], 0, 0, History(h, 1))
     @test ground_intensity_bound(pp1, 0.0, h) == [(1.0, Inf), (2.0, Inf), (3.0, Inf)]
     @test ground_intensity_bound(pp1, 0.0, h, 1) == (1.0, Inf)
     @test integrated_ground_intensity(pp1, h, 0, 1) == [1.0, 2.0, 3.0]
@@ -75,7 +76,7 @@ end
 
 @testset "Fitting" begin
     h1 = simulate(rng, pp2, 0.0, 1000.0)
-    h2 = History(fill(rand(100) .* 1000, 3), 0.0, 1000.0)
+    h2 = History(sort.(fill(rand(100) .* 1000, 3)), 0.0, 1000.0)
 
     pp_est1 = fit(fill(PoissonProcess{Float64,NoMarks}, 3), h1)
     pp_est2 = fit(fill(PoissonProcess{Float64,NoMarks}, 3), h2)

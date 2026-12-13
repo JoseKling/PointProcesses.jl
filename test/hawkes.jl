@@ -36,14 +36,16 @@ integral =
 # Rand
 h_sim = simulate(hp, 0.0, 10.0)
 @test issorted(h_sim.times)
-@test isa(h_sim, History{Float64,Nothing})
-@test isa(simulate(hp, BigFloat(0), BigFloat(10)), History{BigFloat,Nothing})
+@test isa(h_sim, UnivariateHistory{Float64,Nothing})
+@test isa(simulate(hp, BigFloat(0), BigFloat(10)), UnivariateHistory{BigFloat,Nothing})
 
 hp_normal = HawkesProcess(1, 1, 2.0, Normal())
 h_sim2 = simulate(hp_normal, 0.0, 10.0)
 @test issorted(h_sim2.times)
-@test isa(h_sim2, History{Float64,Float64})
-@test isa(simulate(hp_normal, BigFloat(0), BigFloat(10)), History{BigFloat,Float64})
+@test isa(h_sim2, UnivariateHistory{Float64,Float64})
+@test isa(
+    simulate(hp_normal, BigFloat(0), BigFloat(10)), UnivariateHistory{BigFloat,Float64}
+)
 
 # Fit
 Random.seed!(123)

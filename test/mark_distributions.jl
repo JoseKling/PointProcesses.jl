@@ -38,7 +38,7 @@ end
     @test_throws "not implemented" eltype(md)
     @test_throws "not implemented" densityof(md, 0.0, h, 0.0)
 
-    PointProcesses.mark_distribution(md::TestMark, t, h::History) = Normal(md.t)
+    PointProcesses.mark_distribution(md::TestMark, t, h::AbstractHistory) = Normal(md.t)
     @test mark_distribution(md, 0.0, h) == Normal(1.0)
     @test eltype(md) == Float64
     @test densityof(md, 0.0, h, 0.0) == densityof(Normal(1.0), 0.0)

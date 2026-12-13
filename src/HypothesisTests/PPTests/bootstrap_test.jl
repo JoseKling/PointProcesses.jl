@@ -27,7 +27,7 @@ function StatsAPI.pvalue(bt::BootstrapTest)
 end
 
 """
-    BootstrapTest(S::Type{<:Statistic}, pp::AbstractPointProcess, h::History; n_sims::Int=1000, rng::AbstractRNG=default_rng())
+    BootstrapTest(S::Type{<:Statistic}, pp::AbstractPointProcess, h::AbstractHistory; n_sims::Int=1000, rng::AbstractRNG=default_rng())
 
 Perform a goodness-of-fit test using simulation with bootstrap resampling, comparing
 the test statistic computed on the observed data against the distribution of the same
@@ -44,7 +44,7 @@ be estimated. Details are provided in [Kling2025](@cite).
 # Arguments
 - `S::Type{<:Statistic}`: the type of test statistic to use
 - `pp::Type{<:AbstractPointProcess}`: the null hypothesis model family
-- `h::History`: the observed event history
+- `h::AbstractHistory`: the observed event history
 - `n_sims::Int=1000`: number of bootstrap simulations to perform
 - `rng::AbstractRNG=default_rng()`: Random number generator
 
@@ -62,7 +62,7 @@ p = pvalue(test)
 function BootstrapTest(
     S::Type{<:Statistic},
     PP::Type{<:AbstractPointProcess},
-    h::History;
+    h::AbstractHistory;
     n_sims::Int=1000,
     rng::AbstractRNG=default_rng(),
 )

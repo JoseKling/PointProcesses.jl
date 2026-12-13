@@ -18,29 +18,37 @@ end
 Base.ndims(pp::IndependentMultivariateProcess) = length(pp.processes)
 
 ## AbstractPointProcess interface
-function ground_intensity(pp::IndependentMultivariateProcess, t, h::History, d::Int)
+function ground_intensity(
+    pp::IndependentMultivariateProcess, t, h::MultivariateHistory, d::Int
+)
     return ground_intensity(pp.processes[d], t, History(h, d))
 end
 
-function intensity(pp::IndependentMultivariateProcess, m, t, h::History, d::Int)
+function intensity(pp::IndependentMultivariateProcess, m, t, h::MultivariateHistory, d::Int)
     return intensity(pp.processes[d], m, t, History(h, d))
 end
 
-function mark_distribution(pp::IndependentMultivariateProcess, t, h::History, d::Int)
+function mark_distribution(
+    pp::IndependentMultivariateProcess, t, h::MultivariateHistory, d::Int
+)
     return mark_distribution(pp.processes[d], t, History(h, d))
 end
 
-function ground_intensity_bound(pp::IndependentMultivariateProcess, t, h::History, d::Int)
+function ground_intensity_bound(
+    pp::IndependentMultivariateProcess, t, h::MultivariateHistory, d::Int
+)
     return ground_intensity_bound(pp.processes[d], t, History(h, d))
 end
 
 function integrated_ground_intensity(
-    pp::IndependentMultivariateProcess, h::History, a, b, d::Int
+    pp::IndependentMultivariateProcess, h::MultivariateHistory, a, b, d::Int
 )
     return integrated_ground_intensity(pp.processes[d], History(h, d), a, b)
 end
 
-function DensityInterface.logdensityof(pp::IndependentMultivariateProcess, h::History)
+function DensityInterface.logdensityof(
+    pp::IndependentMultivariateProcess, h::AbstractHistory
+)
     check_ndims(h, pp)
     return sum(
         logdensityof(
@@ -49,8 +57,9 @@ function DensityInterface.logdensityof(pp::IndependentMultivariateProcess, h::Hi
     )
 end
 
-function time_change(h::History{R,M}, pp::IndependentMultivariateProcess) where {R<:Real,M}
-    check_ndims(h, pp)
+function time_change(
+    h::MultivariateHistory{R,M}, pp::IndependentMultivariateProcess
+) where {R<:Real,M}
     histories = [time_change(History(h, d), pp.processes[d]) for d in 1:ndims(pp)]
     tmax = maximum(histories[d].tmax for d in 1:ndims(pp))
     return History(
@@ -71,14 +80,9 @@ function simulate(rng::AbstractRNG, pp::IndependentMultivariateProcess, tmin, tm
     )
 end
 
-function StatsAPI.fit(proc_types::Vector, h::History{R,M}; kwargs...) where {R<:Real,M}
-    if length(proc_types) != ndims(h)
-        throw(
-            DimensionMismatch(
-                "The history has $(ndims(h)) dimensions but $(length(proc_types)) process types were given.",
-            ),
-        )
-    end
+function StatsAPI.fit(
+    proc_types::Vector, h::MultivariateHistory{R,M}; kwargs...
+) where {R<:Real,M}
     processes = [
         fit(proc_types[d], History(h, d); kwargs...) for d in eachindex(proc_types)
     ]

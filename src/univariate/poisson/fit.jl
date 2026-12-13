@@ -1,5 +1,7 @@
 ## Fit MLE
-function StatsAPI.fit(::Type{PoissonProcess{R,D}}, h::History; kwargs...) where {R,D}
+function StatsAPI.fit(
+    ::Type{PoissonProcess{R,D}}, h::UnivariateHistory; kwargs...
+) where {R,D}
     mark_dist = fit(D, h.marks)
     λ = nb_events(h) / duration(h)
     return PoissonProcess(R(λ), mark_dist)
@@ -14,7 +16,7 @@ function StatsAPI.fit(
 end
 
 function StatsAPI.fit(
-    pptype::Type{PoissonProcess{R,D}}, hs::AbstractVector{<:History}; kwargs...
+    pptype::Type{PoissonProcess{R,D}}, hs::AbstractVector{<:UnivariateHistory}; kwargs...
 ) where {R,D}
     ss = suffstats(pptype, hs)
     return fit(pptype, ss)
@@ -76,7 +78,7 @@ function fit_map(
     return fit_map(pptype, prior, ss; kwargs...)
 end
 
-function check_prior_ndims(prior::MultivariatePoissonProcessPrior, h::History)
+function check_prior_ndims(prior::MultivariatePoissonProcessPrior, h::AbstractHistory)
     if ndims(h) != length(prior.α)
         throw(
             DimensionMismatch(
@@ -88,7 +90,7 @@ function check_prior_ndims(prior::MultivariatePoissonProcessPrior, h::History)
 end
 
 function check_prior_ndims(
-    prior::MultivariatePoissonProcessPrior, hs::AbstractVector{<:History}
+    prior::MultivariatePoissonProcessPrior, hs::AbstractVector{<:AbstractHistory}
 )
     foreach(h -> check_prior_ndims(prior, h), hs)
     return nothing

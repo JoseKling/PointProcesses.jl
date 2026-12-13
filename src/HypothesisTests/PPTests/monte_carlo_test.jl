@@ -21,7 +21,7 @@ function StatsAPI.pvalue(nbt::MonteCarloTest)
 end
 
 """
-    MonteCarloTest(S::Type{<:Statistic}, pp::AbstractPointProcess, h::History; n_sims::Int=1000, rng::AbstractRNG=default_rng())
+    MonteCarloTest(S::Type{<:Statistic}, pp::AbstractPointProcess, h::AbstractHistory; n_sims::Int=1000, rng::AbstractRNG=default_rng())
 
 Perform a goodness-of-fit test using simulation without bootstrap resampling, comparing
 the test statistic computed on the observed data against the distribution of the same
@@ -66,7 +66,7 @@ p = pvalue(test)
 function MonteCarloTest(
     S::Type{<:Statistic},
     pp::AbstractPointProcess,
-    h::History;
+    h::AbstractHistory;
     n_sims::Int=1000,
     rng::AbstractRNG=default_rng(),
 )
@@ -104,7 +104,7 @@ function MonteCarloTest(
 end
 
 function MonteCarloTest(
-    S::Type{<:Statistic}, PP::Type{<:AbstractPointProcess}, h::History; kwargs...
+    S::Type{<:Statistic}, PP::Type{<:AbstractPointProcess}, h::AbstractHistory; kwargs...
 )
     if isempty(h.times)
         throw(ArgumentError("Test is not valid for empty event history."))

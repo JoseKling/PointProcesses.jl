@@ -44,13 +44,15 @@ end
 
 HawkesProcess(μ, α, ω) = HawkesProcess(μ, α, ω, NoMarks())
 
-function ground_intensity(hp::HawkesProcess, t, h::History)
+function ground_intensity(hp::HawkesProcess, t, h::UnivariateHistory)
     past_times = event_times(h, h.tmin, t)
     activation = sum(exp.(-hp.ω .* (t .- past_times)))
     return hp.μ + hp.α * activation
 end
 
-function integrated_ground_intensity(hp::HawkesProcess{T}, h::History, a, b) where {T}
+function integrated_ground_intensity(
+    hp::HawkesProcess{T}, h::UnivariateHistory, a, b
+) where {T}
     U = promote_type(T, typeof(a), typeof(b))
     times = event_times(h, h.tmin, b)
     integral = zero(U)
@@ -64,7 +66,7 @@ function integrated_ground_intensity(hp::HawkesProcess{T}, h::History, a, b) whe
     return integral
 end
 
-function DensityInterface.logdensityof(hp::HawkesProcess, h::History)
+function DensityInterface.logdensityof(hp::HawkesProcess, h::UnivariateHistory)
     A = zeros(nb_events(h)) # Vector A in Ozaki (1979)
     for i in 2:nb_events(h)
         A[i] = exp(-hp.ω * (h.times[i] - h.times[i - 1])) * (1 + A[i - 1])
@@ -78,7 +80,7 @@ function DensityInterface.logdensityof(hp::HawkesProcess, h::History)
     return sum_intensities_t - integral_base - integral_kernels + loglike_marks
 end
 
-function time_change(h::History{R,M}, hp::HawkesProcess) where {R<:Real,M}
+function time_change(h::UnivariateHistory{R,M}, hp::HawkesProcess) where {R<:Real,M}
     T = float(R)
     n = nb_events(h)
     n == 0 && return History(T[], zero(T), T(hp.μ * duration(h)), event_marks(h))

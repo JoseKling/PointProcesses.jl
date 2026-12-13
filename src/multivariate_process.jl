@@ -24,53 +24,59 @@ abstract type AbstractMultivariateProcess <: AbstractPointProcess end
 
 Base.ndims(pp::AbstractMultivariateProcess) = length(pp.mark_dist)
 
-function mark_distribution(pp::AbstractMultivariateProcess, t, h::History)
+function mark_distribution(pp::AbstractMultivariateProcess, t, h::MultivariateHistory)
     return [mark_distribution(pp, t, h, d) for d in 1:ndims(pp)]
 end
 
 function sample_mark(
-    rng::AbstractRNG, pp::AbstractMultivariateProcess, t, h::History, d::Int
+    rng::AbstractRNG, pp::AbstractMultivariateProcess, t, h::MultivariateHistory, d::Int
 )
     return sample_mark(rng, pp.mark_dist[d], t, h)
 end
 
-function sample_mark(pp::AbstractMultivariateProcess, t, h::History, d::Int)
+function sample_mark(pp::AbstractMultivariateProcess, t, h::MultivariateHistory, d::Int)
     return sample_mark(default_rng(), pp, t, h, d)
 end
 
-function ground_intensity(pp::AbstractMultivariateProcess, t, h::History)
+function ground_intensity(pp::AbstractMultivariateProcess, t, h::MultivariateHistory)
     return [ground_intensity(pp, t, h, d) for d in 1:ndims(pp)]
 end
 
-function integrated_ground_intensity(pp::AbstractMultivariateProcess, h::History, a, b)
+function integrated_ground_intensity(
+    pp::AbstractMultivariateProcess, h::MultivariateHistory, a, b
+)
     return [integrated_ground_intensity(pp, h, a, b, d) for d in 1:ndims(pp)]
 end
 
-function ground_intensity_bound(pp::AbstractMultivariateProcess, t, h::History)
+function ground_intensity_bound(pp::AbstractMultivariateProcess, t, h::MultivariateHistory)
     return [ground_intensity_bound(pp, t, h, d) for d in 1:ndims(pp)]
 end
 
-function intensity(pp::AbstractMultivariateProcess, m, t, h::History, d::Int)
+function intensity(pp::AbstractMultivariateProcess, m, t, h::MultivariateHistory, d::Int)
     return ground_intensity(pp, t, h, d) * densityof(pp.mark_dist[d], t, h, m)
 end
 
-function intensity(pp::AbstractMultivariateProcess, m, t, h::History)
+function intensity(pp::AbstractMultivariateProcess, m, t, h::MultivariateHistory)
     return [intensity(pp, m, t, h, d) for d in 1:ndims(pp)]
 end
 
-function log_intensity(pp::AbstractMultivariateProcess, m, t, h::History, d::Int)
+function log_intensity(
+    pp::AbstractMultivariateProcess, m, t, h::MultivariateHistory, d::Int
+)
     return log(intensity(pp, m, t, h, d))
 end
 
-function log_intensity(pp::AbstractMultivariateProcess, m, t, h::History)
+function log_intensity(pp::AbstractMultivariateProcess, m, t, h::MultivariateHistory)
     return [log_intensity(pp, m, t, h, d) for d in 1:ndims(pp)]
 end
 
-#=
-Throw a `DimensionMismatch` unless history `h` and process `pp` have the same number of
-dimensions.
-=#
-function check_ndims(h::History, pp::AbstractMultivariateProcess)
+"""
+    check_ndims(h, pp)
+
+Throw a `DimensionMismatch` unless the history `h` and the multivariate process `pp` have
+the same number of dimensions.
+"""
+function check_ndims(h::AbstractHistory, pp::AbstractMultivariateProcess)
     if ndims(h) != ndims(pp)
         throw(
             DimensionMismatch(
@@ -81,7 +87,7 @@ function check_ndims(h::History, pp::AbstractMultivariateProcess)
     return nothing
 end
 
-function time_change(h::History{T}, pp::AbstractMultivariateProcess) where {T}
+function time_change(h::AbstractHistory{T,M}, pp::AbstractMultivariateProcess) where {T,M}
     check_ndims(h, pp)
     tmin = typemax(T)
     tmax = typemin(T)
@@ -96,4 +102,11 @@ function time_change(h::History{T}, pp::AbstractMultivariateProcess) where {T}
     end
     transformed_marks = [collect(event_marks(h, d)) for d in 1:ndims(pp)]
     return History(transformed_times, tmin, tmax, transformed_marks)
+end
+
+# `time_change(::UnivariateHistory, ::AbstractUnivariateProcess)` and the method above are
+# ambiguous for a univariate history and a multivariate process; resolve towards the
+# dimension-checked implementation above.
+function time_change(h::UnivariateHistory, pp::AbstractMultivariateProcess)
+    return invoke(time_change, Tuple{AbstractHistory,AbstractMultivariateProcess}, h, pp)
 end

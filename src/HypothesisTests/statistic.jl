@@ -6,14 +6,14 @@ Interface for all test statistics.
 abstract type Statistic end
 
 """
-    statistic(::Statistic, pp::AbstractPointProcess, h::History)
+    statistic(::Statistic, pp::AbstractPointProcess, h::AbstractHistory)
 
 Compute the value of the test statistic with respect to `pp` and `h`.
 
 # Arguments
 - `::Statistic`: The type of test statistic to be computed
 - `pp::AbstractPointProcess`: null-hypothesis model for the event history `h`
-- `h::History`: the observed event history
+- `h::AbstractHistory`: the observed event history
 
 # Returns
 - `Float64`: the resulting test statistic

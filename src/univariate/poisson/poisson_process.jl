@@ -42,7 +42,7 @@ end
 ground_intensity(pp::PoissonProcess, t, h) = pp.λ
 
 ## Time change
-function time_change(h::History, pp::PoissonProcess)
+function time_change(h::UnivariateHistory, pp::PoissonProcess)
     times = (h.times .- h.tmin) .* pp.λ
     tmax = (h.tmax - h.tmin) * pp.λ
     return History(; times=times, tmin=0, tmax=tmax, marks=h.marks)
