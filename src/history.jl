@@ -9,22 +9,18 @@ Linear event histories with temporal locations of type `T` and marks of type `M`
 - `tmin::T`: start time
 - `tmax::T`: end time
 - `marks::Vector{M}`: associated vector of event marks
-- `dims::Vector{D}`: associated vector of event dimensions
+- `dims::Vector{Int}`: associated vector of event dimensions
 - `N::Int`: number of dimensions
 
 # Construction
 
 ```julia
-History(times, tmin, tmax[, marks])                  # univariate, one vector of times
+History(times, tmin, tmax[, marks])                    # univariate, one vector of times
 History([times_1, ..., times_N], tmin, tmax[, marks])  # multivariate, one vector per dimension
 History(times, tmin, tmax, marks, dims, N)             # generic, everything explicit
 History(tmin, tmax, M[, N])                            # empty history with marks of type `M`
 History(; times, tmin, tmax, marks=nothing)            # keyword form of the first two
 ```
-
-A plain vector of `times` always builds a univariate history (`N == 1`); the number
-of dimensions is never deduced from `dims`. To build a multivariate history, pass
-either one vector of times per dimension or `dims` together with an explicit `N`.
 
 The constructor validates its inputs and throws on any violation rather than
 silently coercing them. With `check_args=true` (the default), it requires:
@@ -41,12 +37,12 @@ silently coercing them. With `check_args=true` (the default), it requires:
 Pass `check_args=false` to skip validation when the caller can guarantee the
 invariants hold (e.g. for performance in inner simulation loops).
 """
-struct History{T<:Real,M,D}
+struct History{T<:Real,M}
     times::Vector{T}
     tmin::T
     tmax::T
     marks::Vector{M}
-    dims::Vector{D}
+    dims::Vector{Int}
     N::Int
 
     function History(
@@ -54,10 +50,10 @@ struct History{T<:Real,M,D}
         tmin::R2,
         tmax::R3,
         marks::AbstractVector{M},
-        dims::AbstractVector{D},
+        dims::AbstractVector{Int},
         N::Int;
         check_args=true,
-    ) where {R1<:Real,R2<:Real,R3<:Real,M,D}
+    ) where {R1<:Real,R2<:Real,R3<:Real,M}
         if check_args
             if tmin >= tmax
                 throw(
@@ -110,31 +106,23 @@ struct History{T<:Real,M,D}
                     end
                 end
             end
-            if N == 1
-                if !all(isnothing, dims)
-                    throw(
-                        DomainError(
-                            dims,
-                            "A univariate history (`N == 1`) must have `dims` filled with `nothing`.",
-                        ),
-                    )
-                end
-            else
-                if any(d -> d < 1 || d > N, dims)
-                    throw(
-                        DomainError(
-                            dims,
-                            "Event dimensions must be between 1 and N, where N is the number of dimensions of the history.",
-                        ),
-                    )
-                end
+            if any(d -> d < 1 || d > N, dims)
+                throw(
+                    DomainError(
+                        dims,
+                        "Event dimensions must be between 1 and N, where N is the number of dimensions of the history.",
+                    ),
+                )
             end
         end
         T = promote_type(R1, R2, R3)
-        return new{T,M,D}(times, tmin, tmax, marks, dims, N)
+        return new{T,M}(times, tmin, tmax, marks, dims, N)
     end
 end
 
+############ Contructors ################
+
+# `times` and `marks` as vector of vectors
 function History(
     times::AbstractVector{<:AbstractVector{R1}},
     tmin::R2,
@@ -155,12 +143,8 @@ function History(
     vec_times = vcat(times...)
     vec_marks = vcat(marks...)
     perm = sortperm(vec_times)
-    if length(times) == 1
-        vec_dims = fill(nothing, length(vec_times))
-    else
-        dims = [fill(i, length(times[i])) for i in 1:length(times)]
-        vec_dims = vcat(dims...)
-    end
+    dims = [fill(i, length(times[i])) for i in 1:length(times)]
+    vec_dims = vcat(dims...)
     return History(
         vec_times[perm],
         tmin,
@@ -172,6 +156,7 @@ function History(
     )
 end
 
+# `times` as vector of vectors, but no marks
 function History(
     times::AbstractVector{<:AbstractVector{R1}}, tmin::R2, tmax::R3; check_args=true
 ) where {R1<:Real,R2<:Real,R3<:Real}
@@ -179,13 +164,15 @@ function History(
     return History(times, tmin, tmax, marks; check_args=check_args)
 end
 
+# Univariate history with marks
 function History(
     times::AbstractVector{R1}, tmin::R2, tmax::R3, marks::AbstractVector; check_args=true
 ) where {R1<:Real,R2<:Real,R3<:Real}
-    dims = fill(nothing, length(times))
+    dims = fill(one(Int), length(times))
     return History(times, tmin, tmax, marks, dims, 1; check_args=check_args)
 end
 
+# Univariate history with no marks
 function History(
     times::AbstractVector{R1}, tmin::R2, tmax::R3; check_args=true
 ) where {R1<:Real,R2<:Real,R3<:Real}
@@ -193,35 +180,31 @@ function History(
     return History(times, tmin, tmax, marks; check_args=check_args)
 end
 
+# General keyword arguments
 function History(; times, tmin, tmax, marks=nothing, check_args=true)
-    if times isa AbstractVector{<:Real}
-        if isnothing(marks)
+    if isnothing(marks)
+        if eltype(times) <: Real
             marks = fill(nothing, length(times))
-        end
-        dims = fill(nothing, length(times))
-        return History(times, tmin, tmax, marks, dims, 1; check_args=check_args)
-    else
-        if isnothing(marks)
+        else
             marks = [fill(nothing, length(times[i])) for i in eachindex(times)]
         end
-        return History(times, tmin, tmax, marks; check_args=check_args)
     end
+    return History(times, tmin, tmax, marks; check_args=check_args)
 end
 
+# Emtpy univariate history
 function History(tmin::R1, tmax::R2, M::Type) where {R1,R2<:Real}
     R = promote_type(R1, R2)
-    return History(R[], tmin, tmax, M[], Nothing[], 1; check_args=false)
+    return History(R[], tmin, tmax, M[], Int[], 1; check_args=false)
 end
 
+# Empty multivariate history
 function History(tmin::R1, tmax::R2, M::Type, N::Int) where {R1,R2<:Real}
-    if N == 1
-        return History(tmin, tmax, M)
-    else
-        R = promote_type(R1, R2)
-        return History(R[], tmin, tmax, M[], Int[], N; check_args=false)
-    end
+    R = promote_type(R1, R2)
+    return History(R[], tmin, tmax, M[], Int[], N; check_args=false)
 end
 
+# Transform one dimension of a multivariate history into a univariate history
 function History(h::History, d::Int)
     if d < 1 || d > ndims(h)
         throw(
@@ -232,20 +215,22 @@ function History(h::History, d::Int)
     end
     times = event_times(h, d)
     marks = event_marks(h, d)
-    dims = fill(nothing, length(times))
+    dims = fill(one(Int), length(times))
     return History(times, min_time(h), max_time(h), marks, dims, 1; check_args=false)
 end
+
+########### Methods ################
 
 function Base.show(io::IO, h::History{T,M}) where {T,M}
     if ndims(h) == 1
         return print(
             io,
-            "Univariate History{$T,$M} with $(nb_events(h)) events on interval [$(h.tmin), $(h.tmax))",
+            "Univariate History{$T,$M} with $(nb_events(h)) events on interval [$(min_time(h)), $(max_time(h)))",
         )
     else
         return print(
             io,
-            "$(ndims(h))-dimensional History{$T,$M} with $(nb_events(h)) events on interval [$(h.tmin), $(h.tmax))",
+            "$(ndims(h))-dimensional History{$T,$M} with $(nb_events(h)) events on interval [$(min_time(h)), $(max_time(h)))",
         )
     end
 end
@@ -262,11 +247,8 @@ event_times(h::History) = h.times
 
 Return the sorted vector of event times for `h` in dimension `d`.
 """
-function event_times(h::History, d::Union{Int,Nothing})
-    # For univariate histories `dims` is filled with `nothing`, so only `d == 1` (or
-    # an omitted `d`) refers to the events of this history. This condition must match
-    # the one in `event_marks(h, d)`, otherwise times and marks disagree in length.
-    return h.N == 1 && (isnothing(d) || d == 1) ? h.times : (@view h.times[h.dims .== d])
+function event_times(h::History, d::Int)
+    return h.times[h.dims .== d]
 end
 
 """
@@ -304,8 +286,8 @@ event_marks(h::History) = h.marks
 
 Return the vector of event marks in dimension `d` of `h`, sorted according to their event times.
 """
-function event_marks(h::History, d::Union{Int,Nothing})
-    return h.N == 1 && (isnothing(d) || d == 1) ? h.marks : (@view h.marks[h.dims .== d])
+function event_marks(h::History, d::Int)
+    return h.marks[h.dims .== d]
 end
 
 """
@@ -383,7 +365,7 @@ nb_events(h::History) = length(h.times)
 
 Count events in dimension `d` of `h`.
 """
-nb_events(h::History, d::Int) = h.N == 1 && d == 1 ? length(h.times) : count(==(d), h.dims)
+nb_events(h::History, d::Int) = count(==(d), h.dims)
 
 """
     nb_events(h, tmin, tmax)
@@ -452,58 +434,54 @@ Pass `check_args=false` to skip these checks in trusted inner loops.
 If a check fails, or if `t`, `m` or `d` cannot be converted to the element types of `h`,
 an error is thrown and `h` is left unchanged.
 """
-function Base.push!(h::History, t::Real, m=nothing, d=nothing; check_args=true)
-    if check_args && !((d === nothing && h.N == 1) || (d isa Integer && 1 <= d <= h.N))
+function Base.push!(h::History, t::Real, m, d::Int; check_args=true)
+    if check_args && (d < 1 || d > ndims(h))
         throw(
             DomainError(
                 d,
-                "Event dimension must be between 1 and h.N for a multivariate history, or omitted for a univariate history.",
+                "Event dimension must be between 1 and ndims(h) for a multivariate history.",
             ),
         )
     end
     # Convert everything before mutating `h`, so that a failed conversion cannot leave
-    # `times`, `marks` and `dims` with different lengths. Univariate histories store
-    # `nothing` as the dimension of every event.
-    tc = convert(eltype(h.times), t)
-    mc = convert(eltype(h.marks), m)
-    dc = convert(eltype(h.dims), h.N == 1 ? nothing : d)
+    # `times`, `marks` and `dims` with different lengths.
+    tc = convert(eltype(event_times(h)), t)
+    mc = convert(eltype(event_marks(h)), m)
     if check_args
-        if !(h.tmin <= tc < h.tmax)
+        if !(min_time(h) <= tc < max_time(h))
             throw(
                 DomainError(
-                    (t, h.tmin, h.tmax),
+                    (t, min_time(h), max_time(h)),
                     "Event time must lie in the half-open interval [tmin, tmax).",
                 ),
             )
         end
-        if !isempty(h.times)
-            if tc < h.times[end]
+        if !isempty(event_times(h))
+            if tc < event_times(h)[end]
                 throw(
                     DomainError(
-                        (t, h.times[end]),
+                        (t, event_times(h)[end]),
                         "Event time must not be earlier than the last event time of the history.",
                     ),
                 )
             end
-            # Equal times are allowed only across different dimensions. Since `h.times`
-            # is sorted and `tc >= h.times[end]`, only the trailing events can be at `tc`.
-            i = lastindex(h.times)
-            while i >= firstindex(h.times) && h.times[i] == tc
-                if h.dims[i] == dc
-                    throw(
-                        DomainError(
-                            (t, d), "Repeated event time within a single dimension."
-                        ),
-                    )
-                end
-                i -= 1
+            # Equal times are allowed only across different dimensions
+            if has_events(h, d) && event_times(h, d)[end] == tc
+                throw(DomainError((t, d), "Repeated event time within a single dimension."))
             end
         end
     end
     push!(h.times, tc)
     push!(h.marks, mc)
-    push!(h.dims, dc)
+    push!(h.dims, d)
     return nothing
+end
+
+function Base.push!(h::History, t::Real, m; check_args=true)
+    return push!(h, t, m, 1; check_args=check_args)
+end
+function Base.push!(h::History, t::Real; check_args=true)
+    return push!(h, t, nothing, 1; check_args=check_args)
 end
 
 """
@@ -520,9 +498,9 @@ to skip these checks in trusted inner loops.
 """
 function Base.append!(
     h::History,
-    ts::Vector{<:Real},
-    ms=fill(nothing, length(ts)),
-    ds=fill(nothing, length(ts));
+    ts::AbstractVector{<:Real},
+    ms::AbstractVector,
+    ds::AbstractVector{<:Int};
     check_args=true,
 )
     if isempty(ts)
@@ -531,14 +509,26 @@ function Base.append!(
     if check_args
         @assert length(ts) == length(ms) == length(ds)
         @assert issorted(ts)
-        @assert h.tmin <= ts[1] && ts[end] < h.tmax
-        @assert isempty(h) || (h.times[end] <= ts[1])
-        @assert (eltype(ds) == Nothing && h.N == 1) || all(1 .<= ds .<= h.N)
+        @assert min_time(h) <= ts[1] && ts[end] < max_time(h)
+        @assert isempty(h) || (event_times(h)[end] <= ts[1])
+        @assert all(1 .<= ds .<= ndims(h))
     end
     append!(h.times, ts)
     append!(h.marks, ms)
     append!(h.dims, ds)
     return nothing
+end
+
+function Base.append!(
+    h::History, ts::AbstractVector{<:Real}, ms::AbstractVector; check_args=true
+)
+    return append!(h, ts, ms, fill(one(Int), length(ts)); check_args=check_args)
+end
+
+function Base.append!(h::History, ts::AbstractVector{<:Real}, ; check_args=true)
+    return append!(
+        h, ts, fill(nothing, length(ts)), fill(one(Int), length(ts)); check_args=check_args
+    )
 end
 
 """
@@ -552,7 +542,7 @@ function Base.cat(h1::History, h2::History)
     if !(max_time(h1) ≈ min_time(h2))
         throw(
             DomainError(
-                (h1.tmax, h2.tmin),
+                (max_time(h1), min_time(h2)),
                 "End of h1's interval must coincide with start of h2's interval",
             ),
         )
@@ -560,10 +550,12 @@ function Base.cat(h1::History, h2::History)
     if ndims(h1) != ndims(h2)
         throw(DimensionMismatch("h1 and h2 must have the same number of dimensions"))
     end
-    times = [h1.times; h2.times]
-    marks = [h1.marks; h2.marks]
-    dims = [h1.dims; h2.dims]
-    return History(times, h1.tmin, h2.tmax, marks, dims, ndims(h1); check_args=false)
+    times = [event_times(h1); event_times(h2)]
+    marks = [event_marks(h1); event_marks(h2)]
+    dims = [event_dims(h1); event_dims(h2)]
+    return History(
+        times, min_time(h1), max_time(h2), marks, dims, ndims(h1); check_args=false
+    )
 end
 
 """
@@ -584,8 +576,8 @@ end
 
 Split `h` into a vector of consecutive histories with individual duration `chunk_duration`.
 """
-function split_into_chunks(h::History{T,M,D}, chunk_duration) where {T,M,D}
-    chunks = History{T,M,D}[]
+function split_into_chunks(h::History{T,M}, chunk_duration) where {T,M}
+    chunks = History{T,M}[]
     limits = collect(min_time(h):chunk_duration:max_time(h))
     # The last chunk must end exactly at `max_time(h)`, otherwise the events between
     # `limits[end]` and `max_time(h)` would be dropped. A last limit within rounding error of
@@ -602,7 +594,7 @@ function split_into_chunks(h::History{T,M,D}, chunk_duration) where {T,M,D}
         times = [t for t in event_times(h) if a <= t < b]
         marks = [m for (t, m) in zip(event_times(h), event_marks(h)) if a <= t < b]
         dims = [d for (t, d) in zip(event_times(h), event_dims(h)) if a <= t < b]
-        chunk = History(times, a, b, marks, dims, h.N; check_args=false)
+        chunk = History(times, a, b, marks, dims, ndims(h); check_args=false)
         push!(chunks, chunk)
     end
     return chunks
