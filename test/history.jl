@@ -1,3 +1,7 @@
+using PointProcesses
+using Random
+using Test
+
 @testset "Univariate History" begin
     # Constructors
     h_empty1 = History(0.0, 1.0, Nothing)

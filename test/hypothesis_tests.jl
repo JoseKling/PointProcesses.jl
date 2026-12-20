@@ -1,3 +1,9 @@
+using Distributions
+using PointProcesses
+using Random
+using StatsAPI
+using Test
+
 h1 = History([1.0, 2.0, 3.0, 4.0], 0.0, 5.0)
 h_empty = History(Float64[], 0.0, 2.0)
 PP = PoissonProcess{Float32,NoMarks}

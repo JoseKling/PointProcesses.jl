@@ -1,3 +1,12 @@
+using DensityInterface
+using Distributions
+using ForwardDiff
+using LinearAlgebra
+using PointProcesses
+using Random
+using Statistics
+using Test
+
 rng = Random.seed!(63)
 
 @testset "Constructors" begin

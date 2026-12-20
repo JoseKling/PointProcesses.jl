@@ -1,3 +1,8 @@
+using Distributions
+using PointProcesses
+using Random
+using Test
+
 @testset "Distributions.jl" begin
     h = History(sort(rand(10)), 0, 1, rand(10))
     md = Normal()

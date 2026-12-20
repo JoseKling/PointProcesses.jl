@@ -1,3 +1,8 @@
+using Distributions
+using PointProcesses
+using Random
+using Test
+
 @testset "Univariate" begin
     struct FakePoisson <: AbstractUnivariateProcess
         λ::Float64

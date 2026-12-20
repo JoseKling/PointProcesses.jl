@@ -1,3 +1,9 @@
+using DensityInterface
+using Distributions
+using PointProcesses
+using Random
+using Test
+
 rng = Random.seed!(63)
 
 pp1 = PoissonProcess(1.0, Normal())

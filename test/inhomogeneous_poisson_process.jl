@@ -3,6 +3,7 @@ using Distributions
 using ForwardDiff
 using Optim
 using PointProcesses
+using Random
 using Statistics
 using StatsAPI
 using Test
