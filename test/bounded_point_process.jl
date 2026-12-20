@@ -1,3 +1,8 @@
+using Distributions
+using PointProcesses
+using Random
+using Test
+
 rng = Random.seed!(63)
 
 intensities = rand(rng, 10)

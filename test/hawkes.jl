@@ -1,3 +1,8 @@
+using Distributions
+using PointProcesses
+using Random
+using Test
+
 # Constructor
 @test HawkesProcess(1, 1, 2) isa HawkesProcess{Int,NoMarks}
 @test HawkesProcess(1, 1, 2.0, Normal()) isa HawkesProcess{Float64,Normal{Float64}}

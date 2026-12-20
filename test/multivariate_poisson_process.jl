@@ -1,3 +1,11 @@
+using DensityInterface
+using Distributions
+using ForwardDiff
+using PointProcesses
+using Random
+using Statistics
+using Test
+
 rng = Random.seed!(63)
 λ = [1.0, 2.0, 3.0]
 mark_dists = [Normal(), Exponential(1.0), Uniform(0, 1)]
