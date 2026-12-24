@@ -127,11 +127,14 @@ end
 
     h_multi1 = History(h_multi, 1)
     h_multi2 = History(h_multi, 2)
+    h_multi11 = History(h_multi, [1, 1])
 
     @test event_times(h_multi1) == times1
     @test event_times(h_multi2) == times2
+    @test event_times(h_multi11) == [0.1, 0.1, 0.5, 0.5]
     @test event_marks(h_multi1) == marks1
     @test event_marks(h_multi2) == marks2
+    @test event_marks(h_multi11) == ["a", "a", "b", "b"]
 
     @test_throws DomainError History(sort(rand(3)), 0, 1, rand(3), [1, 2, 3], 2)
     @test event_dims(History([[0.5]], 0, 1)) == [1]

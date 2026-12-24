@@ -219,6 +219,20 @@ function History(h::History, d::Int)
     return History(times, min_time(h), max_time(h), marks, dims, 1; check_args=false)
 end
 
+# Transform a vector of dimensions of a multivariate history into a new history
+function History(h::History, ds::AbstractVector{Int})
+    if any(ds .< 1) || any(ds .> ndims(h))
+        throw(
+            DomainError(
+                (ds), "Dimensions must be between 1 and $(ndims(h)) for this history."
+            ),
+        )
+    end
+    times = [event_times(h, d) for d in ds]
+    marks = [event_marks(h, d) for d in ds]
+    return History(times, min_time(h), max_time(h), marks; check_args=false)
+end
+
 ########### Methods ################
 
 function Base.show(io::IO, h::History{T,M}) where {T,M}
@@ -555,6 +569,29 @@ function Base.cat(h1::History, h2::History)
     dims = [event_dims(h1); event_dims(h2)]
     return History(
         times, min_time(h1), max_time(h2), marks, dims, ndims(h1); check_args=false
+    )
+end
+
+function Base.stack(h1::History, h2::History)
+    if !(min_time(h1) ≈ min_time(h2))
+        throw(
+            DomainError(
+                (min_time(h1), min_time(h2)), "The start of both histories must match"
+            ),
+        )
+    end
+    times = vcat(event_times(h1), event_times(h2))
+    marks = vcat(event_marks(h1), event_marks(h2))
+    dims = vcat(event_dims(h1), event_dims(h2) .+ ndims(h1))
+    perm = sortperm(times)
+    return History(
+        times[perm],
+        min_time(h1),
+        max(max_time(h1), max_time(h2)),
+        marks[perm],
+        dims[perm],
+        ndims(h1) + ndims(h2);
+        check_args=false,
     )
 end
 

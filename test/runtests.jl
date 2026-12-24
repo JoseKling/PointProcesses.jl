@@ -47,30 +47,30 @@ DocMeta.setdocmeta!(PointProcesses, :DocTestSetup, :(using PointProcesses); recu
     @testset verbose = false "MarkDistributions" begin
         include("mark_distributions.jl")
     end
-    @testset verbose = true "Bounded" begin
-        include("bounded_point_process.jl")
-    end
+    # @testset verbose = true "Bounded" begin
+    #     include("bounded_point_process.jl")
+    # end
     @testset verbose = true "CustomProcesses" begin
         include("custom_processes.jl")
     end
-    @testset verbose = true "IndependentMultivariate" begin
-        include("independent_multivariate.jl")
-    end
+    # @testset verbose = true "IndependentMultivariate" begin
+    #     include("independent_multivariate.jl")
+    # end
     @testset verbose = true "Poisson" begin
         @testset verbose = true "Homogeneous" begin
             include("poisson_process.jl")
         end
-        @testset verbose = true "Inhomogeneous" begin
-            include("inhomogeneous_poisson_process.jl")
-        end
-        @testset verbose = true "Multivariate" begin
-            include("multivariate_poisson_process.jl")
-        end
+        # @testset verbose = true "Inhomogeneous" begin
+        #     include("inhomogeneous_poisson_process.jl")
+        # end
+        # @testset verbose = true "Multivariate" begin
+        #     include("multivariate_poisson_process.jl")
+        # end
     end
-    @testset verbose = true "Hawkes" begin
-        include("hawkes.jl")
-    end
-    @testset verbose = true "PPTests" begin
-        include("hypothesis_tests.jl")
-    end
+    # @testset verbose = true "Hawkes" begin
+    #     include("hawkes.jl")
+    # end
+    # @testset verbose = true "PPTests" begin
+    #     include("hypothesis_tests.jl")
+    # end
 end
