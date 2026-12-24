@@ -3,7 +3,8 @@ function simulate(rng::AbstractRNG, hp::HawkesProcess, tmin, tmax)
     sim_desc = generate_descendants(rng, sim, tmax, hp.α, hp.ω) # Recursively generates descendants from first events
     append!(sim, sim_desc)
     sort!(sim)
-    h = History(eltype(sim)[], tmin, tmax, eltype(hp.mark_dist)[], Nothing[], 1)
+    T = eltype(sim)
+    h = History(T(tmin), T(tmax), eltype(hp.mark_dist))
     for event in sim
         push!(h, event, sample_mark(rng, hp, event, h))
     end
