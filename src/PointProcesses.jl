@@ -28,7 +28,6 @@ using HypothesisTests: ExactOneSampleKSTest, ksstats
 
 export logdensityof, densityof # DensityInterface
 export fit # StatsAPI
-export fit_map
 export HypothesisTest, pvalue # HypothesisTests
 
 ## History
@@ -45,35 +44,35 @@ export sample_mark
 
 ## Point processes
 
-export AbstractPointProcess, AbstractUnivariateProcess, AbstractMultivariateProcess
+export AbstractPointProcess
 export BoundedPointProcess
 export ground_intensity, mark_distribution
 export intensity, log_intensity
 export ground_intensity_bound
 export integrated_ground_intensity
-export simulate_ogata, simulate
+export simulate
 
 ## Models
 
 export PoissonProcess
-export MultivariatePoissonProcess, MultivariatePoissonProcessPrior
-export InhomogeneousPoissonProcess
-export HawkesProcess
-export IndependentMultivariateProcess
+# export MultivariatePoissonProcess, MultivariatePoissonProcessPrior
+# export InhomogeneousPoissonProcess
+# export HawkesProcess
+export IndependentProcesses
 
 ## Intensity functions for inhomogeneous processes
 
-export PolynomialIntensity
-export ExponentialIntensity
-export SinusoidalIntensity
-export PiecewiseConstantIntensity
-export LinearCovariateIntensity
+# export PolynomialIntensity
+# export ExponentialIntensity
+# export SinusoidalIntensity
+# export PiecewiseConstantIntensity
+# export LinearCovariateIntensity
 
 ## Parametric intensity traits and configuration
 
-export ParametricIntensity
-export from_params
-export IntegrationConfig
+# export ParametricIntensity
+# export from_params
+# export IntegrationConfig
 
 ## Goodness of fit tests tests
 
@@ -86,37 +85,43 @@ export PointProcessTest, BootstrapTest, MonteCarloTest
 include("history.jl")
 include("mark_distributions.jl")
 include("abstract_point_process.jl")
-include("univariate_process.jl")
-include("multivariate_process.jl")
-include("simulation.jl")
+# include("univariate_process.jl")
+# include("multivariate_process.jl")
+# include("simulation.jl")
 include("bounded_point_process.jl")
 
+### Poisson
+include("processes/poisson/poisson_process.jl")
+include("processes/poisson/fit.jl")
+include("processes/poisson/simulation.jl")
+include("processes/independent_processes.jl")
+
 ### Homogeneous Poisson
-include("univariate/poisson/poisson_process.jl")
-include("univariate/poisson/simulation.jl")
+# include("univariate/poisson/poisson_process.jl")
+# include("univariate/poisson/simulation.jl")
 
 ### Inhomogeneous Poisson
-include("univariate/poisson/inhomogeneous/integration_config.jl")
-include("univariate/poisson/inhomogeneous/parametric_intensity.jl")
-include("univariate/poisson/inhomogeneous/intensity_functions.jl")
-include("univariate/poisson/inhomogeneous/intensity_methods.jl")
-include("univariate/poisson/inhomogeneous/inhomogeneous_poisson_process.jl")
-include("univariate/poisson/inhomogeneous/fit.jl")
+# include("univariate/poisson/inhomogeneous/integration_config.jl")
+# include("univariate/poisson/inhomogeneous/parametric_intensity.jl")
+# include("univariate/poisson/inhomogeneous/intensity_functions.jl")
+# include("univariate/poisson/inhomogeneous/intensity_methods.jl")
+# include("univariate/poisson/inhomogeneous/inhomogeneous_poisson_process.jl")
+# include("univariate/poisson/inhomogeneous/fit.jl")
 
 ### Hawkes
-include("univariate/hawkes/hawkes_process.jl")
-include("univariate/hawkes/fit.jl")
-include("univariate/hawkes/simulation.jl")
+# include("univariate/hawkes/hawkes_process.jl")
+# include("univariate/hawkes/fit.jl")
+# include("univariate/hawkes/simulation.jl")
 
 ## Multivariate processes
 
 ### Independent multivariate processes
-include("multivariate/independent_multivariate.jl")
+# include("multivariate/independent_multivariate.jl")
 
 ### Multivariate Poisson processes
-include("multivariate/multivariate_poisson_process.jl")
-include("univariate/poisson/suffstats.jl")
-include("univariate/poisson/fit.jl")
+# include("multivariate/multivariate_poisson_process.jl")
+# include("univariate/poisson/suffstats.jl")
+# include("univariate/poisson/fit.jl")
 
 ## Hypothesis tests
 include("HypothesisTests/point_process_tests.jl")

@@ -28,7 +28,7 @@
     @test event_times(h) == [0.2, 0.8, 1.1]
     @test event_times(h, 0.2, 0.8) == [0.2]
     @test event_times(h, 0.8, 0.2) == []
-    @test event_times(h, nothing) == h.times
+    @test event_times(h, 1) == h.times
     # `event_times` and `event_marks` must agree on which dimensions exist
     @test event_times(h, 1) == h.times
     @test event_marks(h, 1) == h.marks
@@ -37,29 +37,29 @@
     @test event_marks(h, 0.2, 0.8) == ["a"]
     @test event_marks(h, 0.8, 0.2) == []
     @test ndims(h) == 1
-    @test event_dims(h) == fill(nothing, 3)
+    @test event_dims(h) == fill(1, 3)
 
     # Interface
     @test_throws DomainError push!(h, 100.0, "d")
     @test_throws DomainError push!(h, 100.0, "d", 2)
     @test_throws DomainError push!(h, 1.0, "d", 2)
-    push!(h, 1.7, "d")
+    push!(h, 1.7, "d", 1)
 
     @test has_events(h, 1.5, 2.0)
 
     # `d = 1` is accepted for a univariate history and stored as `nothing`
     h_d1 = History([0.2], 0.0, 2.0, ["a"])
     push!(h_d1, 1.8, "b", 1)
-    @test event_dims(h_d1) == [nothing, nothing]
+    @test event_dims(h_d1) == [1, 1]
     @test event_times(h_d1, 1) == [0.2, 1.8]
 
     # Repeated time in a univariate history is rejected
-    @test_throws DomainError push!(h, 1.7, "x")
+    @test_throws DomainError push!(h, 1.7, "x", 1)
 
     # A failed `push!` must leave the history unchanged
     h_nomarks = History(0.0, 10.0, Nothing)
     # (the conversion error type depends on the Julia version)
-    @test_throws Exception push!(h_nomarks, 1.0, 2.5)
+    @test_throws Exception push!(h_nomarks, 1.0, 2.5, 1)
     @test length(h_nomarks.times) == length(h_nomarks.marks) == length(h_nomarks.dims) == 0
 
     h2 = History(; times=[2.3], marks=["e"], tmin=2.0, tmax=2.5)
@@ -127,17 +127,17 @@ end
 
     h_multi1 = History(h_multi, 1)
     h_multi2 = History(h_multi, 2)
+    h_multi11 = History(h_multi, [1, 1])
 
     @test event_times(h_multi1) == times1
     @test event_times(h_multi2) == times2
+    @test event_times(h_multi11) == [0.1, 0.1, 0.5, 0.5]
     @test event_marks(h_multi1) == marks1
     @test event_marks(h_multi2) == marks2
+    @test event_marks(h_multi11) == ["a", "a", "b", "b"]
 
     @test_throws DomainError History(sort(rand(3)), 0, 1, rand(3), [1, 2, 3], 2)
-    @test event_dims(History([[0.5]], 0, 1)) == [nothing]
-
-    # A univariate history must be built with `dims` filled with `nothing`
-    @test_throws DomainError History([0.1, 0.5], 0.0, 1.0, marks1, [1, 1], 1)
+    @test event_dims(History([[0.5]], 0, 1)) == [1]
 
     # `History(h, d)` must reject dimensions the history does not have, instead of
     # returning times and marks of different lengths
@@ -179,7 +179,7 @@ end
     @test_throws DimensionMismatch cat(h_multi, h_uni)
 
     # Test push! with dimension
-    @test_throws DomainError push!(h_multi, 1.0, "d", nothing)
+    @test_throws DomainError push!(h_multi, 1.0, "d", 1)
     push!(h_multi, 0.85, "e", 1)
     @test nb_events(h_multi, 1) == 3
     @test event_marks(h_multi, 1) == ["a", "b", "e"]
